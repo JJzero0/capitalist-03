@@ -2,7 +2,17 @@
 
 A systems-driven economic, financial, and political simulation built on **Godot 4.6** and **C++17 / C++20 (Jenova GDExtension)** — where balance sheets, tables, planetary maps, and forensic audits are the primary interface.
 
-> **Status:** Private snapshot (`2026-12-24`, v0.0.3). License has not been selected yet — all rights reserved until decided.
+> **Status:** Private snapshot (`2026-12-24`, v0.0.3).
+
+## License
+
+Copyright (C) 2026 JJzero0
+
+- **Source code** (C++, CUDA, SIMD, GDScript, Python, shaders, Godot project files): **GNU Affero General Public License v3.0 (`AGPL-3.0-only`)** — see [`LICENSE`](LICENSE).
+- **Written documentation, research dossiers, and archive notes** (`*.md`, `*.txt` essays and guides): **Creative Commons Attribution-ShareAlike 4.0 International (`CC BY-SA 4.0`)** — see [`LICENSE-DOCS`](LICENSE-DOCS).
+- **Third-party portrait assets** (`Project/assets/portraits/`): Remain under their original **CC0 1.0 Universal** / **MIT** terms — see [`Project/assets/portraits/LICENSE_LORELEI.txt`](Project/assets/portraits/LICENSE_LORELEI.txt).
+- **Branding & other non-code assets** (e.g. `Project/assets/Clock_background.png`, the `CAPITALIST 03` name and branding): All rights reserved unless otherwise stated.
+- **Commercial / alternate licensing:** Commercial use under AGPLv3 is allowed as long as all copyleft/source-release obligations are met. For closed-source commercial licensing, contact the author (`JJzero0`).
 
 ---
 
