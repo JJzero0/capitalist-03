@@ -15,13 +15,16 @@ var camera_node: Camera3D = null
 @onready var stats_label: Label = %StatsLabel
 @onready var grid_info_label: Label = %GridInfoLabel
 @onready var selected_region_label: Label = %SelectedRegionLabel
+@onready var route_summary_label: Label = %RouteSummaryLabel
 @onready var toggle_grid_btn: Button = %ToggleGridButton
+@onready var toggle_rivers_btn: Button = %ToggleRiversButton
 @onready var activate_region_btn: Button = %ActivateRegionButton
 @onready var open_region_view_btn: Button = %OpenRegionViewButton
 
 var current_sea_level: float = 0.559
 var sc_default_sea_level: float = 0.559
 var is_grid_on: bool = false
+var is_rivers_on: bool = false
 var planet_name: String = "A2"
 var planet_radius_km: float = 9089.0
 var l2_triangle_count: int = 242000
@@ -61,6 +64,9 @@ func _find_planet_and_camera() -> void:
 func _connect_controls() -> void:
 	if toggle_grid_btn != null and not toggle_grid_btn.pressed.is_connected(_on_toggle_grid_pressed):
 		toggle_grid_btn.pressed.connect(_on_toggle_grid_pressed)
+
+	if toggle_rivers_btn != null and not toggle_rivers_btn.pressed.is_connected(_on_toggle_rivers_pressed):
+		toggle_rivers_btn.pressed.connect(_on_toggle_rivers_pressed)
 
 	if activate_region_btn != null and not activate_region_btn.pressed.is_connected(_on_activate_region_button_pressed):
 		activate_region_btn.pressed.connect(_on_activate_region_button_pressed)
@@ -206,17 +212,88 @@ func _on_toggle_grid_pressed() -> void:
 	_apply_grid_visibility()
 
 
+func _on_toggle_rivers_pressed() -> void:
+	is_rivers_on = not is_rivers_on
+	_apply_rivers_visibility()
+
+
+func _apply_rivers_visibility() -> void:
+	if toggle_rivers_btn != null:
+		toggle_rivers_btn.text = "Rivers: " + ("ON" if is_rivers_on else "OFF")
+	if planet_node == null:
+		return
+	var node_names := ["GlobalRiversTier1", "GlobalRiversTier2", "GlobalRiversTier3"]
+	if not is_rivers_on:
+		for n in node_names:
+			var existing := planet_node.get_node_or_null(NodePath(n))
+			if existing is MeshInstance3D:
+				(existing as MeshInstance3D).visible = false
+		return
+
+	if not planet_node.has_method("get_global_river_lines"):
+		if toggle_rivers_btn != null:
+			toggle_rivers_btn.text = "Rivers: Rebuild C++"
+		return
+
+	var existing_t2 := planet_node.get_node_or_null(NodePath("GlobalRiversTier2")) as MeshInstance3D
+	if existing_t2 != null and existing_t2.mesh != null:
+		for n in node_names:
+			var e := planet_node.get_node_or_null(NodePath(n))
+			if e is MeshInstance3D:
+				(e as MeshInstance3D).visible = true
+		return
+
+	var raw = planet_node.call("get_global_river_lines", 4)
+	if not (raw is Dictionary) or raw.is_empty():
+		return
+	var r_km := maxf(1.0, float(raw.get("radius_km", planet_radius_km)))
+	var defs := [
+		{"name": "GlobalRiversTier1", "key": "tier1", "lift": 16.0, "color": Color(0.28, 0.72, 0.96, 0.45), "prio": 14},
+		{"name": "GlobalRiversTier2", "key": "tier2", "lift": 20.0, "color": Color(0.20, 0.78, 1.00, 0.78), "prio": 15},
+		{"name": "GlobalRiversTier3", "key": "tier3", "lift": 24.0, "color": Color(0.35, 0.92, 1.00, 0.96), "prio": 16},
+	]
+	for d in defs:
+		var dirs: PackedVector3Array = raw.get(d["key"], PackedVector3Array())
+		if dirs.size() < 2:
+			continue
+		var verts := PackedVector3Array()
+		verts.resize(dirs.size())
+		var rad := r_km + float(d["lift"])
+		for i in range(dirs.size()):
+			verts[i] = dirs[i].normalized() * rad
+		var arrays: Array = []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = verts
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_LINES, arrays)
+		var mi := planet_node.get_node_or_null(NodePath(d["name"])) as MeshInstance3D
+		if mi == null:
+			mi = MeshInstance3D.new()
+			mi.name = d["name"]
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var mat := StandardMaterial3D.new()
+			mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			mat.albedo_color = d["color"]
+			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+			mat.render_priority = int(d["prio"])
+			mi.material_override = mat
+			planet_node.add_child(mi)
+		mi.mesh = mesh
+		mi.visible = true
+
+
 func _apply_grid_visibility() -> void:
 	if planet_node != null:
+		if planet_node.has_method("set_grid_visible"):
+			planet_node.call("set_grid_visible", 1 if is_grid_on else 0)
 		var grid_child := planet_node.find_child("GridWireframe", true, false) as MeshInstance3D
 		if grid_child != null:
 			grid_child.visible = is_grid_on
 			if grid_child.mesh != null and grid_child.mesh.get_surface_count() > 0:
 				var mat := grid_child.mesh.surface_get_material(0) as StandardMaterial3D
 				if mat != null:
-					mat.albedo_color = Color(0.55, 0.20, 0.70, 0.28 if is_grid_on else 0.0)
-		if planet_node.has_method("set_grid_visible"):
-			planet_node.call("set_grid_visible", 1 if is_grid_on else 0)
+					mat.albedo_color = Color(0.80, 0.48, 0.96, 0.62 if is_grid_on else 0.0)
 
 	if toggle_grid_btn != null:
 		toggle_grid_btn.text = "100km Grid: " + ("ON" if is_grid_on else "OFF")
@@ -234,16 +311,42 @@ func _get_active_triangle_ids() -> PackedInt32Array:
 	return PackedInt32Array()
 
 
+func _format_triangle_nav_suffix(triangle_id: int) -> String:
+	if planet_node == null or not planet_node.has_method("get_triangle_nav_info"):
+		return ""
+	var raw = planet_node.call("get_triangle_nav_info", triangle_id)
+	if not (raw is Dictionary) or raw.is_empty():
+		return ""
+	var land_pct := int(round(float(raw.get("land_pct", 0.0))))
+	var t_idx := int(raw.get("terrain_index", 0))
+	var mult := float(raw.get("land_cost_mult", 1.0))
+	var depths := [int(raw.get("depth_ab", 0)), int(raw.get("depth_bc", 0)), int(raw.get("depth_ca", 0))]
+	var min_d := 4
+	for d in depths:
+		if d > 0 and d < min_d:
+			min_d = d
+	var depth_str := ""
+	if min_d == 1:
+		depth_str = " · Sea: Shallow"
+	elif min_d == 2:
+		depth_str = " · Sea: Shelf"
+	elif min_d == 3:
+		depth_str = " · Sea: Deep"
+	return " · Land %d%% · Terrain %d (%.2fx)%s" % [land_pct, t_idx, mult, depth_str]
+
+
 func on_triangle_selected(triangle_id: int) -> void:
 	pending_activation_triangle_id = triangle_id
 	var active_ids := _get_active_triangle_ids()
 	var is_active := active_ids.has(triangle_id)
+	var nav_suffix := _format_triangle_nav_suffix(triangle_id)
 
 	if is_active:
 		if activate_region_btn != null: activate_region_btn.visible = false
 		if open_region_view_btn != null: open_region_view_btn.visible = true
 		if selected_region_label != null:
-			selected_region_label.text = "Selected: Active Region Triangle #%d (Double-click or click button to explore terrain)" % triangle_id
+			selected_region_label.text = "Active Region #%d%s" % [triangle_id, nav_suffix]
+			selected_region_label.tooltip_text = selected_region_label.text
 			selected_region_label.add_theme_color_override("font_color", Color(0.3, 1.0, 0.5, 1.0))
 	else:
 		if open_region_view_btn != null: open_region_view_btn.visible = false
@@ -252,8 +355,74 @@ func on_triangle_selected(triangle_id: int) -> void:
 			activate_region_btn.text = "Activate Selected Region"
 			activate_region_btn.add_theme_color_override("font_color", Color(1.0, 0.85, 0.35, 1.0))
 		if selected_region_label != null:
-			selected_region_label.text = "Selected: L2 Triangle #%d (Double-click or click button to activate)" % triangle_id
+			selected_region_label.text = "L2 Triangle #%d%s" % [triangle_id, nav_suffix]
+			selected_region_label.tooltip_text = selected_region_label.text
 			selected_region_label.add_theme_color_override("font_color", Color(1.0, 0.85, 0.4, 1.0))
+
+
+func on_routes_updated(selected_ids: Array, active_id: int, route_data: Dictionary) -> void:
+	if selected_ids.is_empty():
+		pending_activation_triangle_id = -1
+		if activate_region_btn != null: activate_region_btn.visible = false
+		if open_region_view_btn != null: open_region_view_btn.visible = false
+		if selected_region_label != null:
+			selected_region_label.text = "Click anywhere on globe to select an L2 Region"
+			selected_region_label.tooltip_text = selected_region_label.text
+			selected_region_label.add_theme_color_override("font_color", Color(1.0, 0.85, 0.4, 1.0))
+	if route_summary_label == null:
+		return
+	if selected_ids.size() < 2:
+		route_summary_label.visible = false
+		route_summary_label.text = ""
+		route_summary_label.tooltip_text = ""
+		return
+
+	if selected_region_label != null and selected_ids.size() > 1:
+		var chain := PackedStringArray()
+		for i in range(selected_ids.size()):
+			var tid := int(selected_ids[i])
+			chain.append(("#%d*" % tid) if tid == active_id else ("#%d" % tid))
+		selected_region_label.text = "Selected (%d): %s" % [selected_ids.size(), " -> ".join(chain)]
+		selected_region_label.tooltip_text = selected_region_label.text
+
+	var air_info: Dictionary = route_data.get("air", {})
+	var air_km := float(air_info.get("total_km", 0.0))
+
+	if bool(route_data.get("needs_rebuild", false)):
+		route_summary_label.text = "Air (Yellow): %s km  |  Water/Land routes need Jenova Rebuild" % _format_int(int(round(air_km)))
+		route_summary_label.tooltip_text = route_summary_label.text
+		route_summary_label.visible = true
+		return
+
+	if route_data.has("error"):
+		route_summary_label.text = "Route error: %s" % str(route_data["error"])
+		route_summary_label.tooltip_text = route_summary_label.text
+		route_summary_label.visible = true
+		return
+
+	var parts := PackedStringArray()
+	parts.append("Air (Yellow): %s km" % _format_int(int(round(air_km))))
+
+	var water_info: Dictionary = route_data.get("water", {})
+	if bool(water_info.get("valid", false)):
+		var w_total := maxf(1.0, float(water_info.get("total_km", 0.0)))
+		var w_pct := int(round(100.0 * float(water_info.get("water_km", 0.0)) / w_total))
+		var w_depth := str(water_info.get("min_depth_name", "N/A"))
+		parts.append("Water (Cyan): %s km (%d%% sea, %s)" % [_format_int(int(round(w_total))), w_pct, w_depth])
+	else:
+		parts.append("Water (Cyan): N/A")
+
+	var land_info: Dictionary = route_data.get("land", {})
+	if bool(land_info.get("valid", false)):
+		var l_total := maxf(1.0, float(land_info.get("total_km", 0.0)))
+		var l_pct := int(round(100.0 * float(land_info.get("land_km", 0.0)) / l_total))
+		parts.append("Land (Orange): %s km (%d%% land)" % [_format_int(int(round(l_total))), l_pct])
+	else:
+		parts.append("Land (Orange): N/A")
+
+	route_summary_label.text = "  |  ".join(parts)
+	route_summary_label.tooltip_text = route_summary_label.text
+	route_summary_label.visible = true
 
 
 func _on_activate_region_button_pressed() -> void:
@@ -309,6 +478,7 @@ func open_region_view(region_index: int) -> void:
 	var preview := REGION_TERRAIN_PREVIEW.new()
 	preview.source = session
 	preview.region_index = region_index
+	preview.planet_node = planet_node
 	session.add_child(preview)
 	preview.popup_centered()
 

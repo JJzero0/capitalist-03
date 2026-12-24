@@ -2,6 +2,7 @@ extends Window
 
 const COMPASS_SCENE := preload("res://UI/Components/Compass.tscn")
 const CITY_TERRAIN_VIEW := preload("res://src/City/CityTerrainView.gd")
+const ERODED_TERRAIN_SHADER := preload("res://UI/Shaders/eroded_terrain.gdshader")
 
 # Planetary Surface Elevation Palette (matches planet_surface.gdshader exactly)
 const COLOR_OCEAN_DEEP := Color(0.035, 0.094, 0.200, 1.0)     # Abyss Midnight Navy
@@ -53,8 +54,13 @@ static func sample_elevation_color(h: float, sea_lvl: float) -> Color:
 			return COLOR_LAND_ALPINE.lerp(COLOR_LAND_SNOW, t)
 
 var source: Node
+var planet_node: Node = null
 var region_index := -1
 var terrain := MeshInstance3D.new()
+var rivers_mesh_node := Node3D.new()
+var show_rivers := true
+var show_erosion := true
+var erosion_strength := 1.0
 var corner_labels_node := Node3D.new()
 var base_edge_mesh := MeshInstance3D.new()
 var city_grid_mesh := MeshInstance3D.new()
@@ -66,7 +72,6 @@ var pivot := Node3D.new()
 var status := Label.new()
 var distance := 160000.0
 var dragging := false
-var mouse_down_pos := Vector2.ZERO
 var north_direction := Vector3(0, 0, -1)
 var compass_widget: Control
 
@@ -93,7 +98,7 @@ func _ready() -> void:
 	title = "Activated region terrain"
 	size = Vector2i(1100, 760)
 	close_requested.connect(queue_free)
-	focus_exited.connect(func(): move_forward = false; move_backward = false; move_left = false; move_right = false)
+	focus_exited.connect(func(): dragging = false; move_forward = false; move_backward = false; move_left = false; move_right = false)
 
 	activation_dialog = ConfirmationDialog.new()
 	activation_dialog.title = "Activate city tile"
@@ -106,7 +111,7 @@ func _ready() -> void:
 	layout.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(layout)
 	var help := Label.new()
-	help.text = "Left drag: Orbit · Right/Middle drag or WASD/Arrows: Pan · Wheel: Zoom · '0': Center on region/tile · Double click: Activate"
+	help.text = "Right drag: Orbit · Middle drag/Wheel: Zoom · WASD/Arrows: Pan · '0': Center on region/tile · Click: Select · Double click: Activate"
 	layout.add_child(help)
 	var controls := HBoxContainer.new()
 	controls.add_theme_constant_override("separation", 6)
@@ -125,6 +130,35 @@ func _ready() -> void:
 		current_height_range = value
 		rebuild(value)
 	)
+	var rivers_toggle := CheckBox.new()
+	rivers_toggle.text = "Show rivers"
+	rivers_toggle.button_pressed = true
+	rivers_toggle.toggled.connect(func(pressed: bool):
+		show_rivers = pressed
+		rivers_mesh_node.visible = pressed
+	)
+	controls.add_child(rivers_toggle)
+	var erosion_toggle := CheckBox.new()
+	erosion_toggle.text = "Erosion"
+	erosion_toggle.button_pressed = show_erosion
+	erosion_toggle.toggled.connect(func(pressed: bool):
+		show_erosion = pressed
+		rebuild(current_height_range)
+	)
+	controls.add_child(erosion_toggle)
+	var erosion_spin := SpinBox.new()
+	erosion_spin.min_value = 0.0
+	erosion_spin.max_value = 2.0
+	erosion_spin.step = 0.25
+	erosion_spin.value = erosion_strength
+	erosion_spin.custom_minimum_size.x = 76
+	erosion_spin.tooltip_text = "Hydraulic erosion & gully strength"
+	erosion_spin.value_changed.connect(func(value: float):
+		erosion_strength = value
+		if show_erosion:
+			rebuild(current_height_range)
+	)
+	controls.add_child(erosion_spin)
 	controls.add_child(status)
 
 	choose_base_edge_btn.text = "Choose"
@@ -161,6 +195,7 @@ func _ready() -> void:
 	var world := Node3D.new()
 	viewport.add_child(world)
 	world.add_child(terrain)
+	world.add_child(rivers_mesh_node)
 	world.add_child(corner_labels_node)
 	world.add_child(base_edge_mesh)
 	world.add_child(city_grid_mesh)
@@ -190,7 +225,14 @@ func _ready() -> void:
 	status.text = "  Generating terrain…"
 	call_deferred("rebuild", height.value)
 
-func rebuild(height_range: float) -> void:
+func _get_river_portals() -> Array:
+	if is_instance_valid(planet_node) and current_triangle_id >= 0 and planet_node.has_method("get_region_river_portals"):
+		var raw = planet_node.call("get_region_river_portals", current_triangle_id, 4)
+		if raw is Array:
+			return raw
+	return []
+
+func rebuild(height_range: float, _portal_retry: bool = false) -> void:
 	current_height_range = height_range
 	if not is_instance_valid(source):
 		status.text = "Globe closed; reopen preview from an active globe."
@@ -198,48 +240,94 @@ func rebuild(height_range: float) -> void:
 		base_edge_val_label.visible = false
 		status_suffix.text = ""
 		return
-	var data: Dictionary = source.call("get_region_terrain", region_index, height_range)
+
+	var portals := _get_river_portals()
+	var using_eroded := show_erosion and source.has_method("get_region_terrain_eroded")
+	var data: Dictionary = {}
+	if using_eroded:
+		data = source.call("get_region_terrain_eroded", region_index, height_range, portals, erosion_strength)
+		if data.is_empty():
+			using_eroded = false
+	if not using_eroded:
+		data = source.call("get_region_terrain", region_index, height_range)
 	if data.is_empty():
 		status.text = "Terrain data unavailable."
 		choose_base_edge_btn.visible = false
 		base_edge_val_label.visible = false
 		status_suffix.text = ""
 		return
+
+	# On the very first load current_triangle_id wasn't known yet; re-bake once if neighbor portals exist
+	var loaded_tri_id := int(data.get("triangle_id", -1))
+	if not _portal_retry and using_eroded and current_triangle_id < 0 and loaded_tri_id >= 0:
+		current_triangle_id = loaded_tri_id
+		if not _get_river_portals().is_empty():
+			rebuild(height_range, true)
+			return
+
 	var vertices: PackedVector3Array = data.vertices
 	var indices: PackedInt32Array = data.indices
 	var height_factors: PackedFloat32Array = data.height_factors
-	var normals := PackedVector3Array()
+	var normals: PackedVector3Array = data.get("normals", PackedVector3Array())
+	var uvs: PackedVector2Array = data.get("uvs", PackedVector2Array())
 	var colors := PackedColorArray()
-	normals.resize(vertices.size())
 	colors.resize(vertices.size())
-	
-	var target_sea_level: float = float(data.get("sea_level", 0.559))
 
-	for i in range(0, indices.size(), 3):
-		var a := indices[i]
-		var b := indices[i+1]
-		var c := indices[i+2]
-		var normal := (vertices[c]-vertices[a]).cross(vertices[b]-vertices[a])
-		normals[a] += normal
-		normals[b] += normal
-		normals[c] += normal
-	for i in normals.size():
-		normals[i] = normals[i].normalized()
+	var target_sea_level: float = float(data.get("sea_level", 0.559))
+	if normals.size() != vertices.size():
+		normals.resize(vertices.size())
+		for i in range(0, indices.size(), 3):
+			var a := indices[i]
+			var b := indices[i+1]
+			var c := indices[i+2]
+			var normal := (vertices[c]-vertices[a]).cross(vertices[b]-vertices[a])
+			normals[a] += normal
+			normals[b] += normal
+			normals[c] += normal
+		for i in normals.size():
+			normals[i] = normals[i].normalized()
+	for i in vertices.size():
 		var height_factor := height_factors[i]
 		colors[i] = sample_elevation_color(height_factor, target_sea_level)
+
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = vertices
 	arrays[Mesh.ARRAY_NORMAL] = normals
 	arrays[Mesh.ARRAY_COLOR] = colors
+	if uvs.size() == vertices.size():
+		arrays[Mesh.ARRAY_TEX_UV] = uvs
 	arrays[Mesh.ARRAY_INDEX] = indices
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	var material := StandardMaterial3D.new()
-	material.vertex_color_use_as_albedo = true
-	material.roughness = 0.82
-	material.metallic_specular = 0.35
-	mesh.surface_set_material(0, material)
+
+	var map_res := int(data.get("map_res", 0))
+	var normal_rgb: PackedByteArray = data.get("normal_rgb", PackedByteArray())
+	var erosion_rgba: PackedByteArray = data.get("erosion_rgba", PackedByteArray())
+	if using_eroded and map_res >= 64 and normal_rgb.size() == map_res * map_res * 3 and erosion_rgba.size() == map_res * map_res * 4:
+		var n_img := Image.create_from_data(map_res, map_res, false, Image.FORMAT_RGB8, normal_rgb)
+		n_img.generate_mipmaps()
+		var n_tex := ImageTexture.create_from_image(n_img)
+		var e_img := Image.create_from_data(map_res, map_res, false, Image.FORMAT_RGBA8, erosion_rgba)
+		e_img.generate_mipmaps()
+		var e_tex := ImageTexture.create_from_image(e_img)
+		var smat := ShaderMaterial.new()
+		smat.shader = ERODED_TERRAIN_SHADER
+		smat.set_shader_parameter("normal_tex", n_tex)
+		smat.set_shader_parameter("erosion_tex", e_tex)
+		smat.set_shader_parameter("use_normal_map", true)
+		smat.set_shader_parameter("use_erosion_shading", true)
+		smat.set_shader_parameter("sea_level", target_sea_level)
+		smat.set_shader_parameter("strata_scale_m", 65.0)
+		smat.set_shader_parameter("erosion_tint_strength", clampf(erosion_strength, 0.0, 1.5))
+		smat.set_shader_parameter("river_tint_mode", 0.0)
+		mesh.surface_set_material(0, smat)
+	else:
+		var material := StandardMaterial3D.new()
+		material.vertex_color_use_as_albedo = true
+		material.roughness = 0.82
+		material.metallic_specular = 0.35
+		mesh.surface_set_material(0, material)
 	terrain.mesh = mesh
 
 	# Rebuild corner letters and base edge line
@@ -338,11 +426,99 @@ func rebuild(height_range: float) -> void:
 		choose_base_edge_btn.visible = true
 		base_edge_val_label.visible = false
 
-	status_suffix.text = " · %d points · %d faces" % [
-		vertices.size(), int(indices.size() / 3.0)
+	var edge_cells := int(data.get("edge_cells_10m", 0))
+	var res_tag := (" · %dk×10m field" % int(round(float(edge_cells) / 1000.0))) if edge_cells > 0 else ""
+	status_suffix.text = " · %d pts · %d faces%s" % [
+		vertices.size(), int(indices.size() / 3.0), res_tag
 	]
+	rebuild_region_rivers(height_range)
 	camera.position.z = distance
 	update_compass()
+
+func rebuild_region_rivers(height_range: float) -> void:
+	for child in rivers_mesh_node.get_children():
+		child.queue_free()
+	rivers_mesh_node.visible = show_rivers
+	if not is_instance_valid(source) or not source.has_method("get_region_rivers"):
+		return
+
+	var portals := _get_river_portals()
+	var rivers: Array = []
+	if show_erosion and source.has_method("get_region_rivers_seated"):
+		rivers = source.call("get_region_rivers_seated", region_index, height_range, portals, erosion_strength)
+	else:
+		rivers = source.call("get_region_rivers", region_index, height_range, portals)
+	if rivers.is_empty():
+		return
+
+	var mat_by_tier := {}
+	var colors := {
+		1: Color(0.18, 0.52, 0.74, 0.82),
+		2: Color(0.13, 0.46, 0.72, 0.90),
+		3: Color(0.10, 0.40, 0.68, 0.95),
+	}
+	for tier in [1, 2, 3]:
+		var mat := StandardMaterial3D.new()
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.albedo_color = colors[tier]
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		mat.render_priority = 3 + tier
+		mat_by_tier[tier] = mat
+
+	for tier in [1, 2, 3]:
+		var verts := PackedVector3Array()
+		for r in rivers:
+			if not (r is Dictionary) or int(r.get("tier", 1)) != tier:
+				continue
+			var pts: PackedVector3Array = r.get("points", PackedVector3Array())
+			if pts.size() < 2:
+				continue
+			var base_half_w := float(r.get("width_m", 160.0)) * 0.5
+			var n := pts.size()
+			# Compute smooth mitered left/right ribbon edges + natural upstream-to-downstream width taper
+			var left_pts := PackedVector3Array()
+			var right_pts := PackedVector3Array()
+			left_pts.resize(n)
+			right_pts.resize(n)
+			for i in range(n):
+				var t := float(i) / float(maxi(1, n - 1))
+				var width_mul := lerpf(0.55, 1.15, t) if tier == 1 else lerpf(0.75, 1.12, t)
+				var hw := base_half_w * width_mul
+				var tangent := Vector3.ZERO
+				if i == 0:
+					tangent = pts[1] - pts[0]
+				elif i == n - 1:
+					tangent = pts[n - 1] - pts[n - 2]
+				else:
+					tangent = pts[i + 1] - pts[i - 1]
+				tangent.y = 0.0
+				var tlen := tangent.length()
+				if tlen < 0.001:
+					tangent = Vector3(1.0, 0.0, 0.0)
+				else:
+					tangent /= tlen
+				var side := Vector3(-tangent.z, 0.0, tangent.x) * hw
+				left_pts[i] = pts[i] - side
+				right_pts[i] = pts[i] + side
+			for i in range(n - 1):
+				verts.append(left_pts[i])
+				verts.append(right_pts[i])
+				verts.append(right_pts[i + 1])
+				verts.append(left_pts[i])
+				verts.append(right_pts[i + 1])
+				verts.append(left_pts[i + 1])
+		if verts.is_empty():
+			continue
+		var arrays: Array = []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = verts
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		var mi := MeshInstance3D.new()
+		mi.mesh = mesh
+		mi.material_override = mat_by_tier[tier]
+		rivers_mesh_node.add_child(mi)
 
 func refresh_from_session() -> void:
 	if not is_instance_valid(source) or not source.has_method("get_region_city_tiles"):
@@ -536,8 +712,10 @@ func open_city_view(tile_id: int) -> void:
 
 	var city_view := CITY_TERRAIN_VIEW.new()
 	city_view.source = source
+	city_view.planet_node = planet_node
 	city_view.region_index = region_index
 	city_view.tile_id = tile_id
+	city_view.erosion_strength = erosion_strength if show_erosion else 0.0
 	source.add_child(city_view)
 	city_view.popup_centered()
 
@@ -565,23 +743,18 @@ func update_compass() -> void:
 
 func orbit_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
-		if event.button_index == MOUSE_BUTTON_LEFT:
-			if event.pressed:
-				mouse_down_pos = event.position
-				dragging = true
-				if event.double_click:
-					dragging = false
-					var hit := get_tile_at_mouse(event.position)
-					if hit >= 0:
-						_on_tile_double_clicked(hit)
-			else:
-				if dragging and event.position.distance_to(mouse_down_pos) < 6.0:
-					var hit := get_tile_at_mouse(event.position)
-					if hit >= 0:
-						selected_tile_index = hit
-						update_selected_tile_mesh()
-						update_hover_tile_mesh()
-				dragging = false
+		if event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+			var hit := get_tile_at_mouse(event.position)
+			if event.double_click:
+				if hit >= 0:
+					_on_tile_double_clicked(hit)
+			elif hit >= 0:
+				selected_tile_index = hit
+				update_selected_tile_mesh()
+				update_hover_tile_mesh()
+
+		if event.button_index == MOUSE_BUTTON_RIGHT:
+			dragging = event.pressed
 
 		if event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			distance = maxf(1000, distance * 0.85)
@@ -593,17 +766,15 @@ func orbit_input(event: InputEvent) -> void:
 			update_compass()
 
 	if event is InputEventMouseMotion:
-		# Left drag: Orbit
-		if (event.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0 and dragging:
+		# Right drag: Orbit
+		if (event.button_mask & MOUSE_BUTTON_MASK_RIGHT) != 0 and dragging:
 			pivot.rotation.y -= event.relative.x * 0.006
 			pivot.rotation.x = clampf(pivot.rotation.x - event.relative.y * 0.006, -1.5, -0.05)
 			update_compass()
-		# Right / Middle drag: Pan pivot
-		elif (event.button_mask & (MOUSE_BUTTON_MASK_RIGHT | MOUSE_BUTTON_MASK_MIDDLE)) != 0:
-			var cam_basis := camera.global_transform.basis
-			var drag_pan_speed := distance * 0.001
-			pivot.position -= cam_basis.x * event.relative.x * drag_pan_speed
-			pivot.position += cam_basis.y * event.relative.y * drag_pan_speed
+		# Middle drag: Zoom
+		elif (event.button_mask & MOUSE_BUTTON_MASK_MIDDLE) != 0:
+			distance = clampf(distance * exp(event.relative.y * 0.008), 1000.0, 1000000.0)
+			camera.position.z = distance
 			update_compass()
 		elif not dragging:
 			var hit := get_tile_at_mouse(event.position)

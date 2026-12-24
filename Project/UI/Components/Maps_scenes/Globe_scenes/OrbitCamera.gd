@@ -21,19 +21,23 @@ var _zoom_limits_initialized: bool = false
 var yaw: float = 0.0
 var pitch: float = 0.0
 var dragging: bool = false
-var click_start_position: Vector2 = Vector2.ZERO
-var click_extend_selection: bool = false
-var drag_pixels: float = 0.0
-var suppress_release_click: bool = false
-const CLICK_MAX_PIXELS: float = 4.0
+var zooming: bool = false
 const PLANET_SELECTION_GROUP: StringName = &"capitalist_globe_planets"
 const SELECTION_HIGHLIGHT_NAME: StringName = &"SelectionHighlight"
 const SELECTION_HISTORY_HIGHLIGHT_NAME: StringName = &"SelectionHistoryHighlight"
 const SELECTION_HIGHLIGHT_LIFT: float = 2.0
 const ACTIVE_REGIONS_HIGHLIGHT_NAME: StringName = &"ActiveRegionsHighlight"
 const ACTIVE_REGIONS_LIFT: float = 12.0
+const ROUTE_AIR_LINE_NAME: StringName = &"RouteAirLine"
+const ROUTE_WATER_LINE_NAME: StringName = &"RouteWaterLine"
+const ROUTE_LAND_LINE_NAME: StringName = &"RouteLandLine"
+const ROUTE_AIR_LIFT: float = 48.0
+const ROUTE_WATER_LIFT: float = 56.0
+const ROUTE_LAND_LIFT: float = 64.0
 
 static var visual_selected_triangle_ids: Array[int] = []
+static var active_triangle_id: int = -1
+var last_route_data: Dictionary = {}
 
 var cached_visual_mesh: Mesh
 var cached_visual_vertices: PackedVector3Array
@@ -58,7 +62,9 @@ func _ready() -> void:
 		call_deferred("clear_active_regions_highlights")
 	if not enable_triangle_selection:
 		visual_selected_triangle_ids.clear()
+		active_triangle_id = -1
 		call_deferred("refresh_all_selection_highlights")
+		call_deferred("clear_all_route_lines")
 	call_deferred("update_zoom_limits")
 
 
@@ -90,8 +96,7 @@ func reset_camera() -> void:
 
 func stop_dragging() -> void:
 	dragging = false
-	suppress_release_click = true
-	drag_pixels = 0.0
+	zooming = false
 
 func get_globe_window() -> Window:
 	var n: Node = self
@@ -147,44 +152,37 @@ func is_mouse_over_gui(pos: Vector2) -> bool:
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
-		if event.button_index == MOUSE_BUTTON_LEFT:
-			if event.pressed:
-				if not is_topmost_window():
-					stop_dragging()
-					return
-				if is_mouse_over_gui(event.position):
-					stop_dragging()
-					return
+		if event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+			if not is_topmost_window() or is_mouse_over_gui(event.position):
+				return
+			if event.double_click and enable_triangle_selection and enable_region_activation:
+				var triangle_id := select_triangle_at_screen_position(
+					get_viewport().get_mouse_position(),
+					false
+				)
+				if triangle_id >= 0:
+					_on_triangle_double_clicked(triangle_id)
+			elif enable_triangle_selection:
+				select_triangle_at_screen_position(
+					get_viewport().get_mouse_position(),
+					true
+				)
 
-				dragging = true
-				click_start_position = event.position
-				click_extend_selection = event.ctrl_pressed
-				drag_pixels = 0.0
-
-				if event.double_click:
-					dragging = false
-					suppress_release_click = true
-					if enable_triangle_selection and enable_region_activation:
-						var triangle_id := select_triangle_at_screen_position(
-							get_viewport().get_mouse_position(),
-							false
-						)
-						if triangle_id >= 0:
-							_on_triangle_double_clicked(triangle_id)
-			else:
-				var was_click := dragging and drag_pixels <= CLICK_MAX_PIXELS and not suppress_release_click
-				dragging = false
-				suppress_release_click = false
-
-				if was_click and enable_triangle_selection:
-					select_triangle_at_screen_position(
-						get_viewport().get_mouse_position(),
-						click_extend_selection
-					)
-
-		elif event.button_index == MOUSE_BUTTON_RIGHT or event.button_index == MOUSE_BUTTON_MIDDLE:
+		elif event.button_index == MOUSE_BUTTON_RIGHT:
 			if event.pressed:
 				stop_dragging()
+				if is_topmost_window() and not is_mouse_over_gui(event.position):
+					dragging = true
+			else:
+				dragging = false
+
+		elif event.button_index == MOUSE_BUTTON_MIDDLE:
+			if event.pressed:
+				stop_dragging()
+				if is_topmost_window() and not is_mouse_over_gui(event.position):
+					zooming = true
+			else:
+				zooming = false
 
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			if not is_topmost_window() or is_mouse_over_gui(event.position):
@@ -214,14 +212,26 @@ func _input(event: InputEvent) -> void:
 			if key_event.keycode == KEY_0 or key_event.keycode == KEY_KP_0 or key_event.key_label == KEY_0 or key_event.key_label == KEY_KP_0:
 				if is_topmost_window():
 					reset_camera()
+			elif key_event.keycode == KEY_ESCAPE:
+				if is_topmost_window():
+					clear_selection()
 
 	if event is InputEventMouseMotion:
-		# Safety guard: if not topmost or left mouse button is not physically held, dragging cannot be active
-		if not is_topmost_window() or not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		# Safety guard: if not topmost or button is not physically held, dragging/zooming cannot be active
+		if not is_topmost_window() or not Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
 			dragging = false
+		if not is_topmost_window() or not Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE):
+			zooming = false
 
-		if dragging:
-			drag_pixels += event.relative.length()
+		if zooming:
+			if not _zoom_limits_initialized:
+				update_zoom_limits()
+			var altitude := maxf(1.0, distance - planet_radius_km)
+			altitude *= exp(event.relative.y * 0.008)
+			distance = clampf(planet_radius_km + altitude, min_distance, max_distance)
+			update_camera()
+			update_light_from_camera()
+		elif dragging:
 			yaw -= event.relative.x * orbit_speed
 			pitch -= event.relative.y * orbit_speed
 			pitch = clamp(pitch, deg_to_rad(-89), deg_to_rad(89))
@@ -275,13 +285,16 @@ func select_triangle_at_screen_position(screen_position: Vector2, _extend_select
 		print("Visual selected L2 triangle id: %d" % visual_triangle_id)
 		update_visual_selection(visual_triangle_id, _extend_selection)
 		refresh_all_selection_highlights()
-		triangle_selected.emit(visual_triangle_id)
+		update_routes_for_selection()
+		var notify_id := active_triangle_id if active_triangle_id >= 0 else visual_triangle_id
+		triangle_selected.emit(notify_id)
 		var p: Node = get_parent()
 		while p != null:
 			if p.has_method("on_triangle_selected"):
-				p.call("on_triangle_selected", visual_triangle_id)
+				p.call("on_triangle_selected", notify_id)
 				break
 			p = p.get_parent()
+		_notify_routes_updated()
 	else:
 		print("Visual selection returned no triangle.")
 
@@ -306,16 +319,20 @@ func update_visual_selection(triangle_id: int, extend_selection: bool) -> void:
 
 	if not extend_selection:
 		visual_selected_triangle_ids = [triangle_id]
-		print("Visual selected triangles total: %d" % visual_selected_triangle_ids.size())
+		active_triangle_id = triangle_id
+		print("Visual selected triangles total: %d (active: %d)" % [visual_selected_triangle_ids.size(), active_triangle_id])
 		return
 
 	var existing_index := visual_selected_triangle_ids.find(triangle_id)
 	if existing_index >= 0:
 		visual_selected_triangle_ids.remove_at(existing_index)
+		if active_triangle_id == triangle_id:
+			active_triangle_id = visual_selected_triangle_ids.back() if not visual_selected_triangle_ids.is_empty() else -1
 	else:
 		visual_selected_triangle_ids.append(triangle_id)
+		active_triangle_id = triangle_id
 
-	print("Visual selected triangles total: %d" % visual_selected_triangle_ids.size())
+	print("Visual selected triangles total: %d (active: %d)" % [visual_selected_triangle_ids.size(), active_triangle_id])
 
 
 func find_visual_triangle_at_screen_position(screen_position: Vector2) -> int:
@@ -410,8 +427,15 @@ func draw_selection_highlights(planet: Node) -> void:
 		clear_highlight_mesh(planet, SELECTION_HIGHLIGHT_NAME)
 		return
 
-	var history_ids := visual_selected_triangle_ids.duplicate()
-	var current_id := int(history_ids.pop_back())
+	var current_id := active_triangle_id
+	if current_id < 0 or not visual_selected_triangle_ids.has(current_id):
+		current_id = int(visual_selected_triangle_ids.back())
+		active_triangle_id = current_id
+
+	var history_ids: Array[int] = []
+	for tid in visual_selected_triangle_ids:
+		if tid != current_id:
+			history_ids.append(tid)
 
 	set_highlight_mesh(
 		planet,
@@ -565,9 +589,134 @@ func open_region_view(region_index: int) -> void:
 
 func clear_selection() -> void:
 	visual_selected_triangle_ids.clear()
+	active_triangle_id = -1
+	last_route_data.clear()
 	refresh_all_selection_highlights()
+	clear_all_route_lines()
+	_notify_routes_updated()
 	if target != null and target.has_method("clear_l2_triangle_selection"):
 		target.call("clear_l2_triangle_selection")
+
+
+func clear_all_route_lines() -> void:
+	for planet in get_tree().get_nodes_in_group(PLANET_SELECTION_GROUP):
+		clear_highlight_mesh(planet, ROUTE_AIR_LINE_NAME)
+		clear_highlight_mesh(planet, ROUTE_WATER_LINE_NAME)
+		clear_highlight_mesh(planet, ROUTE_LAND_LINE_NAME)
+
+
+func _build_slerp_air_fallback(selected_ids: PackedInt32Array) -> Dictionary:
+	var result := {}
+	if not ensure_visual_triangle_cache() or selected_ids.size() < 2:
+		return result
+	var dirs := PackedVector3Array()
+	var total_km := 0.0
+	for i in range(selected_ids.size() - 1):
+		var a := selected_ids[i]
+		var b := selected_ids[i + 1]
+		if a < 0 or a >= cached_visual_triangle_centers.size() or b < 0 or b >= cached_visual_triangle_centers.size():
+			continue
+		var va := cached_visual_triangle_centers[a]
+		var vb := cached_visual_triangle_centers[b]
+		var omega := acos(clampf(va.dot(vb), -1.0, 1.0))
+		total_km += omega * planet_radius_km
+		var steps := maxi(8, int(ceil(omega * planet_radius_km / 100.0)))
+		var sin_w := sin(omega)
+		var start_s := 0 if i == 0 else 1
+		for s in range(start_s, steps + 1):
+			var t := float(s) / float(steps)
+			var p: Vector3
+			if sin_w < 1e-6:
+				p = va.lerp(vb, t).normalized()
+			else:
+				p = (va * sin((1.0 - t) * omega) + vb * sin(t * omega)) / sin_w
+			dirs.append(p)
+	result["air"] = {"dirs": dirs, "total_km": total_km, "valid": dirs.size() >= 2}
+	result["needs_rebuild"] = true
+	return result
+
+
+func update_routes_for_selection() -> void:
+	last_route_data.clear()
+	if not enable_triangle_selection or target == null or visual_selected_triangle_ids.size() < 2:
+		clear_all_route_lines()
+		return
+
+	var ids := PackedInt32Array()
+	for tid in visual_selected_triangle_ids:
+		ids.append(int(tid))
+
+	if target.has_method("compute_globe_routes"):
+		var raw = target.call("compute_globe_routes", ids)
+		if raw is Dictionary:
+			last_route_data = raw
+	else:
+		last_route_data = _build_slerp_air_fallback(ids)
+
+	var r_km := planet_radius_km
+	if last_route_data.has("radius_km"):
+		r_km = maxf(1.0, float(last_route_data["radius_km"]))
+
+	var air_info: Dictionary = last_route_data.get("air", {})
+	var water_info: Dictionary = last_route_data.get("water", {})
+	var land_info: Dictionary = last_route_data.get("land", {})
+
+	var air_dirs: PackedVector3Array = air_info.get("dirs", PackedVector3Array())
+	var water_dirs: PackedVector3Array = water_info.get("dirs", PackedVector3Array())
+	var land_dirs: PackedVector3Array = land_info.get("dirs", PackedVector3Array())
+
+	for planet in get_tree().get_nodes_in_group(PLANET_SELECTION_GROUP):
+		set_route_line_mesh(planet, ROUTE_AIR_LINE_NAME, air_dirs, r_km + ROUTE_AIR_LIFT, Color(1.0, 0.96, 0.55, 0.92), 115)
+		set_route_line_mesh(planet, ROUTE_WATER_LINE_NAME, water_dirs, r_km + ROUTE_WATER_LIFT, Color(0.20, 0.88, 1.0, 0.95), 116)
+		set_route_line_mesh(planet, ROUTE_LAND_LINE_NAME, land_dirs, r_km + ROUTE_LAND_LIFT, Color(1.0, 0.58, 0.16, 0.95), 117)
+
+
+func set_route_line_mesh(planet: Node, line_name: StringName, dirs: PackedVector3Array, radius: float, color: Color, priority: int) -> void:
+	if dirs.size() < 2 or not (planet is MeshInstance3D):
+		clear_highlight_mesh(planet, line_name)
+		return
+
+	var line_vertices := PackedVector3Array()
+	line_vertices.resize((dirs.size() - 1) * 2)
+	var cursor := 0
+	for i in range(dirs.size() - 1):
+		line_vertices[cursor] = dirs[i].normalized() * radius
+		line_vertices[cursor + 1] = dirs[i + 1].normalized() * radius
+		cursor += 2
+
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = line_vertices
+
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_LINES, arrays)
+
+	var existing := planet.get_node_or_null(NodePath(line_name))
+	var node: MeshInstance3D
+	if existing is MeshInstance3D:
+		node = existing as MeshInstance3D
+	else:
+		node = MeshInstance3D.new()
+		node.name = line_name
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = color
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		mat.no_depth_test = true
+		mat.render_priority = priority
+		node.material_override = mat
+		planet.add_child(node)
+	node.mesh = mesh
+
+
+func _notify_routes_updated() -> void:
+	var p: Node = get_parent()
+	while p != null:
+		if p.has_method("on_routes_updated"):
+			p.call("on_routes_updated", visual_selected_triangle_ids.duplicate(), active_triangle_id, last_route_data)
+			break
+		p = p.get_parent()
 
 
 func clear_active_regions_highlights() -> void:

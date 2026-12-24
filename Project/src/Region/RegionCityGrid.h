@@ -2,8 +2,10 @@
 
 #include "src/simulation/SimulationTypes.h"
 #include "src/Region/RegionTerrain.h"
+#include "src/Region/RegionTerrainField.h"
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <vector>
 
 namespace capitalist
@@ -405,6 +407,218 @@ inline RegionTerrainMesh build_city_tile_terrain(const RegionData& region, int t
 	}
 
 	return mesh;
+}
+
+// Full 10m-resolution city tile dataset pulled straight from the underlying ErodedRegionField,
+// paired with a fast render mesh (default 200x200) and a full-resolution 10m normal/erosion map.
+struct CityTile10mData
+{
+	RegionTerrainMesh mesh;
+	const CityTileData* tile = nullptr;
+	int render_divisions = 200;
+	int cell_res = 0; // 1000 for 10km inner tiles, 500 for 5km edge tiles
+
+	// Full 10m per-cell truth (size = cell_res * cell_res, row-major [cy * cell_res + cx])
+	std::vector<float> cell_heights_m;
+	std::vector<float> cell_bump;
+	std::vector<uint8_t> cell_slope;      // 0..255 (mapped 0..1.5 rise/run)
+	std::vector<uint8_t> cell_deposition; // 0..255 sediment / soil richness
+	std::vector<uint8_t> cell_flow;       // 0..255 drainage / riparian wetness
+	std::vector<uint8_t> cell_river_tier; // 0=none, 1=creek, 2=river, 3=major river
+
+	// Full 10m RGB world-space normal map + RGBA8 erosion/biome mask (size = cell_res * cell_res * 3 / 4)
+	std::vector<uint8_t> normal_rgb;
+	std::vector<uint8_t> erosion_rgba; // R=dep, G=flow, B=slope, A=river_tier*85
+};
+
+inline CityTile10mData build_city_tile_terrain_10m(
+	const RegionData& region,
+	int tile_id,
+	const ErodedRegionField& field,
+	int render_divisions = 200)
+{
+	CityTile10mData out;
+	if (!field.valid || render_divisions < 8 || render_divisions > 512) return out;
+
+	for (const auto& t : region.city_tiles)
+	{
+		if (t.id == tile_id)
+		{
+			out.tile = &t;
+			break;
+		}
+	}
+	if (!out.tile) return out;
+
+	const auto& c0 = out.tile->corners_m[0]; // BL
+	const auto& c1 = out.tile->corners_m[1]; // BR
+	const auto& c2 = out.tile->corners_m[2]; // TR
+	const auto& c3 = out.tile->corners_m[3]; // TL
+
+	const double tile_size_m = out.tile->is_edge_tile ? 5000.0 : 10000.0;
+	const int cell_res = static_cast<int>(std::lround(tile_size_m / ErodedRegionField::kNominalCellM));
+	out.cell_res = cell_res;
+	out.render_divisions = render_divisions;
+
+	const auto sub = [](planet::Vec3 a, planet::Vec3 b) { return planet::Vec3{ a.x - b.x, a.y - b.y, a.z - b.z }; };
+	const auto dot = [](planet::Vec3 a, planet::Vec3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; };
+
+	// 1. Pull FULL 10m cell grid straight out of the underlying eroded region field
+	const std::size_t cell_count = static_cast<std::size_t>(cell_res) * cell_res;
+	out.cell_heights_m.resize(cell_count);
+	out.cell_bump.resize(cell_count);
+	out.cell_slope.resize(cell_count, 0);
+	out.cell_deposition.resize(cell_count, 0);
+	out.cell_flow.resize(cell_count, 0);
+	out.cell_river_tier.resize(cell_count, 0);
+	out.normal_rgb.resize(cell_count * 3, 128);
+	out.erosion_rgba.resize(cell_count * 4, 0);
+
+	// Basis vectors for exact u/v -> world XZ mapping
+	const double ux = (c1.x - c0.x) / std::max(1.0, tile_size_m);
+	const double uz = (c1.z - c0.z) / std::max(1.0, tile_size_m);
+	const double vx = (c3.x - c0.x) / std::max(1.0, tile_size_m);
+	const double vz = (c3.z - c0.z) / std::max(1.0, tile_size_m);
+
+	for (int cy = 0; cy < cell_res; ++cy)
+	{
+		const double v_m = (static_cast<double>(cy) + 0.5) * ErodedRegionField::kNominalCellM;
+		const double v_frac = v_m / tile_size_m;
+		const double lx = (1.0 - v_frac) * c0.x + v_frac * c3.x;
+		const double lz = (1.0 - v_frac) * c0.z + v_frac * c3.z;
+		const double rx = (1.0 - v_frac) * c1.x + v_frac * c2.x;
+		const double rz = (1.0 - v_frac) * c1.z + v_frac * c2.z;
+		for (int cx = 0; cx < cell_res; ++cx)
+		{
+			const double u_frac = ((static_cast<double>(cx) + 0.5) * ErodedRegionField::kNominalCellM) / tile_size_m;
+			const double px_m = lx + (rx - lx) * u_frac;
+			const double pz_m = lz + (rz - lz) * u_frac;
+			const RegionTerrainSample s = field.sample_at_m(px_m, pz_m, false);
+
+			const std::size_t idx = static_cast<std::size_t>(cy) * cell_res + cx;
+			out.cell_heights_m[idx] = static_cast<float>(s.y_m);
+			out.cell_bump[idx] = static_cast<float>(s.bump);
+			const uint8_t dep_b = static_cast<uint8_t>(std::clamp(static_cast<int>(std::lround(s.deposition * 255.0)), 0, 255));
+			const uint8_t flow_b = static_cast<uint8_t>(std::clamp(static_cast<int>(std::lround(s.flow * 255.0)), 0, 255));
+			out.cell_deposition[idx] = dep_b;
+			out.cell_flow[idx] = flow_b;
+			out.cell_river_tier[idx] = s.river_tier;
+			out.erosion_rgba[idx * 4 + 0] = dep_b;
+			out.erosion_rgba[idx * 4 + 1] = flow_b;
+			out.erosion_rgba[idx * 4 + 2] = 0;
+			out.erosion_rgba[idx * 4 + 3] = static_cast<uint8_t>(std::min(255, static_cast<int>(s.river_tier) * 85));
+		}
+	}
+
+	// Derive exact 10m slope & world-space normal map from the 10m height grid (zero extra samples!)
+	const double cell_step = ErodedRegionField::kNominalCellM;
+	for (int cy = 0; cy < cell_res; ++cy)
+	{
+		const int y0 = std::max(0, cy - 1);
+		const int y1 = std::min(cell_res - 1, cy + 1);
+		const double dv = std::max(cell_step, (y1 - y0) * cell_step);
+		for (int cx = 0; cx < cell_res; ++cx)
+		{
+			const int x0 = std::max(0, cx - 1);
+			const int x1 = std::min(cell_res - 1, cx + 1);
+			const double du = std::max(cell_step, (x1 - x0) * cell_step);
+
+			const double dh_du = (static_cast<double>(out.cell_heights_m[cy * cell_res + x1]) -
+			                      static_cast<double>(out.cell_heights_m[cy * cell_res + x0])) / du;
+			const double dh_dv = (static_cast<double>(out.cell_heights_m[y1 * cell_res + cx]) -
+			                      static_cast<double>(out.cell_heights_m[y0 * cell_res + cx])) / dv;
+
+			// Convert slope from tile (u, v) frame back to Godot world (X, Z) frame
+			const double dh_dx = dh_du * ux + dh_dv * vx;
+			const double dh_dz = dh_du * uz + dh_dv * vz;
+			const double nx = -dh_dx;
+			const double ny = 1.0;
+			const double nz = -dh_dz;
+			const double inv = 1.0 / std::sqrt(nx * nx + ny * ny + nz * nz);
+
+			const std::size_t idx = static_cast<std::size_t>(cy) * cell_res + cx;
+			out.normal_rgb[idx * 3 + 0] = static_cast<uint8_t>(std::clamp(static_cast<int>(std::lround((nx * inv * 0.5 + 0.5) * 255.0)), 0, 255));
+			out.normal_rgb[idx * 3 + 1] = static_cast<uint8_t>(std::clamp(static_cast<int>(std::lround((ny * inv * 0.5 + 0.5) * 255.0)), 0, 255));
+			out.normal_rgb[idx * 3 + 2] = static_cast<uint8_t>(std::clamp(static_cast<int>(std::lround((nz * inv * 0.5 + 0.5) * 255.0)), 0, 255));
+
+			const double slp = std::sqrt(dh_du * dh_du + dh_dv * dh_dv);
+			const uint8_t slp_b = static_cast<uint8_t>(std::clamp(static_cast<int>(std::lround((slp / 1.5) * 255.0)), 0, 255));
+			out.cell_slope[idx] = slp_b;
+			out.erosion_rgba[idx * 4 + 2] = slp_b;
+		}
+	}
+
+	// 2. Build fast render mesh (default 200x200) sampled directly from the exact same 10m grid
+	const int vert_count = (render_divisions + 1) * (render_divisions + 1);
+	out.mesh.vertices.resize(vert_count);
+	out.mesh.normals.assign(vert_count, { 0.0, 0.0, 0.0 });
+	out.mesh.height_factors.resize(vert_count);
+
+	for (int j = 0; j <= render_divisions; ++j)
+	{
+		const double v_frac = static_cast<double>(j) / render_divisions;
+		const int cy = std::clamp(static_cast<int>(std::lround(v_frac * (cell_res - 1))), 0, cell_res - 1);
+		for (int i = 0; i <= render_divisions; ++i)
+		{
+			const double u_frac = static_cast<double>(i) / render_divisions;
+			const int cx = std::clamp(static_cast<int>(std::lround(u_frac * (cell_res - 1))), 0, cell_res - 1);
+			const double px_m = (1.0 - v_frac) * ((1.0 - u_frac) * c0.x + u_frac * c1.x) +
+			                    v_frac * ((1.0 - u_frac) * c3.x + u_frac * c2.x);
+			const double pz_m = (1.0 - v_frac) * ((1.0 - u_frac) * c0.z + u_frac * c1.z) +
+			                    v_frac * ((1.0 - u_frac) * c3.z + u_frac * c2.z);
+
+			const std::size_t cidx = static_cast<std::size_t>(cy) * cell_res + cx;
+			const int vidx = j * (render_divisions + 1) + i;
+			out.mesh.vertices[vidx] = planet::Vec3{ px_m, static_cast<double>(out.cell_heights_m[cidx]), pz_m };
+			out.mesh.height_factors[vidx] = static_cast<double>(out.cell_bump[cidx]);
+		}
+	}
+
+	out.mesh.indices.reserve(static_cast<std::size_t>(render_divisions) * render_divisions * 6);
+	for (int j = 0; j < render_divisions; ++j)
+	{
+		for (int i = 0; i < render_divisions; ++i)
+		{
+			const int idx0 = j * (render_divisions + 1) + i;
+			const int idx1 = idx0 + 1;
+			const int idx2 = (j + 1) * (render_divisions + 1) + i;
+			const int idx3 = idx2 + 1;
+
+			out.mesh.indices.push_back(idx0);
+			out.mesh.indices.push_back(idx2);
+			out.mesh.indices.push_back(idx1);
+			out.mesh.indices.push_back(idx1);
+			out.mesh.indices.push_back(idx2);
+			out.mesh.indices.push_back(idx3);
+
+			const auto edge1 = sub(out.mesh.vertices[idx2], out.mesh.vertices[idx0]);
+			const auto edge2 = sub(out.mesh.vertices[idx1], out.mesh.vertices[idx0]);
+			planet::Vec3 norm{
+				edge2.y * edge1.z - edge2.z * edge1.y,
+				edge2.z * edge1.x - edge2.x * edge1.z,
+				edge2.x * edge1.y - edge2.y * edge1.x
+			};
+			out.mesh.normals[idx0].x += norm.x; out.mesh.normals[idx0].y += norm.y; out.mesh.normals[idx0].z += norm.z;
+			out.mesh.normals[idx1].x += norm.x; out.mesh.normals[idx1].y += norm.y; out.mesh.normals[idx1].z += norm.z;
+			out.mesh.normals[idx2].x += norm.x; out.mesh.normals[idx2].y += norm.y; out.mesh.normals[idx2].z += norm.z;
+			out.mesh.normals[idx3].x += norm.x; out.mesh.normals[idx3].y += norm.y; out.mesh.normals[idx3].z += norm.z;
+		}
+	}
+
+	for (int i = 0; i < vert_count; ++i)
+	{
+		const double len = std::sqrt(dot(out.mesh.normals[i], out.mesh.normals[i]));
+		if (len > 1e-6)
+		{
+			out.mesh.normals[i] = planet::Vec3{ out.mesh.normals[i].x / len, out.mesh.normals[i].y / len, out.mesh.normals[i].z / len };
+		}
+		else
+		{
+			out.mesh.normals[i] = planet::Vec3{ 0.0, 1.0, 0.0 };
+		}
+	}
+
+	return out;
 }
 
 } // namespace capitalist

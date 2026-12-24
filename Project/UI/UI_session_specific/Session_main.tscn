@@ -5,6 +5,7 @@
 [ext_resource type="Script" uid="uid://dqeckadk5csm3" path="res://UI/UI_session_specific/table_button.gd" id="3_3dh3w"]
 [ext_resource type="PackedScene" uid="uid://b81b5uohb6lk4" path="res://UI/Components/SearchCMD.tscn" id="3_n7pqe"]
 [ext_resource type="Script" uid="uid://bj7beofslt8c" path="res://UI/UI_session_specific/maps_selection.gd" id="4_xhhui"]
+[ext_resource type="PackedScene" path="res://UI/Components/Portrait/CharacterHudCard.tscn" id="5_charcard"]
 
 [node name="SessionMain" type="Control" unique_id=1219188767]
 layout_mode = 3
@@ -17,6 +18,13 @@ script = ExtResource("1_quejy")
 ClockNode = NodePath("Clock_control")
 PlanetFolder = "res://assets/0.6 atm"
 PlanetBodyName = "A2"
+
+[node name="CharacterHudCard" parent="." instance=ExtResource("5_charcard")]
+layout_mode = 1
+offset_left = 24.0
+offset_top = 36.0
+offset_right = 184.0
+offset_bottom = 314.0
 
 [node name="Clock_control" parent="." unique_id=1161593649 instance=ExtResource("2_igpg2")]
 layout_mode = 1

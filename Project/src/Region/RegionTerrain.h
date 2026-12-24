@@ -1,7 +1,10 @@
 #pragma once
 #include "src/simulation/SimulationTypes.h"
+#include "src/Region/RegionTerrainField.h"
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
+#include <vector>
 
 namespace capitalist
 {
@@ -12,6 +15,23 @@ struct RegionTerrainMesh
     std::vector<planet::Vec3> normals;
     std::vector<double> height_factors;
     std::vector<int> indices; // Clockwise front faces for Godot.
+};
+
+// Extended eroded region mesh carrying physical erosion attributes + optional baked RGBA8 maps.
+struct RegionErodedMesh
+{
+    RegionTerrainMesh mesh;
+    std::vector<float> uv_x;          // 0..1 across region bbox X
+    std::vector<float> uv_y;          // 0..1 across region bbox Y
+    std::vector<uint8_t> deposition;  // 0..255 per vertex
+    std::vector<uint8_t> flow;        // 0..255 per vertex
+    std::vector<uint8_t> slope;       // 0..255 per vertex (mapped 0..1.5 rise/run)
+
+    // Baked bbox-aligned world-space normal & erosion textures for razor-sharp Region View shading.
+    int map_res = 0;
+    std::vector<uint8_t> normal_rgb;  // map_res * map_res * 3 (world-space XYZ -> 0..255)
+    std::vector<uint8_t> erosion_rgba;// map_res * map_res * 4 (R=dep, G=flow, B=slope, A=land_mask)
+    int edge_cells_10m = 10000;
 };
 
 inline RegionTerrainMesh build_region_terrain(const RegionData& region,
@@ -99,5 +119,178 @@ inline RegionTerrainMesh build_region_terrain(const RegionData& region,
                 mesh.indices.insert(mesh.indices.end(),{a,c,b,b,c,d});
         }
     return mesh;
+}
+
+inline RegionErodedMesh build_region_terrain_eroded(
+    const RegionData& region,
+    const ErodedRegionField& field,
+    int main_side_divisions = 720,
+    int bake_map_res = 512)
+{
+    RegionErodedMesh out;
+    if (!field.valid || main_side_divisions < 8 || main_side_divisions > 2000) return out;
+    (void)region;
+
+    out.edge_cells_10m = field.edge_cells_10m;
+    const double step_km = field.longest_km / static_cast<double>(main_side_divisions);
+    const double span_x = std::max(1e-6, field.max_x_km - field.min_x_km);
+    const double span_y = std::max(1e-6, field.max_y_km - field.min_y_km);
+    const int width = static_cast<int>(std::floor(span_x / step_km)) + 1;
+    const int height = static_cast<int>(std::floor(span_y / step_km)) + 1;
+    if (width < 2 || height < 2) return out;
+
+    const auto& corners = field.corners;
+    const double denom = field.denominator;
+    std::vector<int> grid(static_cast<std::size_t>(width) * height, -1);
+
+    const std::size_t est_verts = static_cast<std::size_t>(width) * height / 2 + width;
+    out.mesh.vertices.reserve(est_verts);
+    out.mesh.height_factors.reserve(est_verts);
+    out.uv_x.reserve(est_verts);
+    out.uv_y.reserve(est_verts);
+    out.deposition.reserve(est_verts);
+    out.flow.reserve(est_verts);
+    out.slope.reserve(est_verts);
+
+    for (int y = 0; y < height; ++y)
+    {
+        const double py_km = field.min_y_km + y * step_km;
+        const float v = static_cast<float>(std::clamp((py_km - field.min_y_km) * field.inv_span_y, 0.0, 1.0));
+        for (int x = 0; x < width; ++x)
+        {
+            const double px_km = field.min_x_km + x * step_km;
+            const double ba = ((corners[1].z - corners[2].z) * (px_km - corners[2].x) +
+                               (corners[2].x - corners[1].x) * (py_km - corners[2].z)) / denom;
+            const double bb = ((corners[2].z - corners[0].z) * (px_km - corners[2].x) +
+                               (corners[0].x - corners[2].x) * (py_km - corners[2].z)) / denom;
+            const double bc = 1.0 - ba - bb;
+            if (ba < -1e-9 || bb < -1e-9 || bc < -1e-9) continue;
+
+            const double x_m = px_km * 1000.0;
+            const double z_m = -py_km * 1000.0;
+            const RegionTerrainSample s = field.sample_at_m(x_m, z_m, false);
+            const float u = static_cast<float>(std::clamp((px_km - field.min_x_km) * field.inv_span_x, 0.0, 1.0));
+
+            grid[static_cast<std::size_t>(y) * width + x] = static_cast<int>(out.mesh.vertices.size());
+            out.mesh.vertices.push_back({ x_m, s.y_m, z_m });
+            out.mesh.height_factors.push_back(s.bump);
+            out.uv_x.push_back(u);
+            out.uv_y.push_back(v);
+            out.deposition.push_back(static_cast<uint8_t>(std::clamp(static_cast<int>(std::lround(s.deposition * 255.0)), 0, 255)));
+            out.flow.push_back(static_cast<uint8_t>(std::clamp(static_cast<int>(std::lround(s.flow * 255.0)), 0, 255)));
+            out.slope.push_back(0);
+        }
+    }
+
+    const std::size_t vcount = out.mesh.vertices.size();
+    out.mesh.normals.assign(vcount, { 0.0, 0.0, 0.0 });
+    out.mesh.indices.reserve(vcount * 6);
+    for (int y = 0; y < height - 1; ++y)
+    {
+        for (int x = 0; x < width - 1; ++x)
+        {
+            const int a = grid[static_cast<std::size_t>(y) * width + x];
+            const int b = grid[static_cast<std::size_t>(y) * width + x + 1];
+            const int c = grid[static_cast<std::size_t>(y + 1) * width + x];
+            const int d = grid[static_cast<std::size_t>(y + 1) * width + x + 1];
+            if (a < 0 || b < 0 || c < 0 || d < 0) continue;
+
+            out.mesh.indices.insert(out.mesh.indices.end(), { a, c, b, b, c, d });
+
+            auto accum = [&](int i0, int i1, int i2) {
+                const auto& p0 = out.mesh.vertices[i0];
+                const auto& p1 = out.mesh.vertices[i1];
+                const auto& p2 = out.mesh.vertices[i2];
+                const double e1x = p1.x - p0.x, e1y = p1.y - p0.y, e1z = p1.z - p0.z;
+                const double e2x = p2.x - p0.x, e2y = p2.y - p0.y, e2z = p2.z - p0.z;
+                // Match RegionTerrainPreview winding: (b_orig - a) x (c_orig - a) points +Y
+                const double nx = e2y * e1z - e2z * e1y;
+                const double ny = e2z * e1x - e2x * e1z;
+                const double nz = e2x * e1y - e2y * e1x;
+                out.mesh.normals[i0].x += nx; out.mesh.normals[i0].y += ny; out.mesh.normals[i0].z += nz;
+                out.mesh.normals[i1].x += nx; out.mesh.normals[i1].y += ny; out.mesh.normals[i1].z += nz;
+                out.mesh.normals[i2].x += nx; out.mesh.normals[i2].y += ny; out.mesh.normals[i2].z += nz;
+            };
+            accum(a, c, b);
+            accum(b, c, d);
+        }
+    }
+
+    for (std::size_t i = 0; i < vcount; ++i)
+    {
+        auto& nm = out.mesh.normals[i];
+        const double l = std::sqrt(nm.x * nm.x + nm.y * nm.y + nm.z * nm.z);
+        if (l > 1e-6) { nm.x /= l; nm.y /= l; nm.z /= l; }
+        else { nm = { 0.0, 1.0, 0.0 }; }
+        const double slp = std::sqrt(std::max(0.0, 1.0 - nm.y * nm.y)) / std::max(0.15, std::abs(nm.y));
+        out.slope[i] = static_cast<uint8_t>(std::clamp(static_cast<int>(std::lround((slp / 1.5) * 255.0)), 0, 255));
+    }
+
+    // Bake high-detail bbox-aligned normal & erosion maps (captures crisp ridges/gullies below mesh spacing)
+    if (bake_map_res >= 64 && bake_map_res <= 1024)
+    {
+        out.map_res = bake_map_res;
+        const std::size_t px_count = static_cast<std::size_t>(bake_map_res) * bake_map_res;
+        out.normal_rgb.assign(px_count * 3, 128);
+        out.erosion_rgba.assign(px_count * 4, 0);
+
+        const double dx_m = (span_x * 1000.0) / static_cast<double>(bake_map_res - 1);
+        const double dz_m = (span_y * 1000.0) / static_cast<double>(bake_map_res - 1);
+        std::vector<float> y_grid(px_count, 0.0f);
+
+        for (int my = 0; my < bake_map_res; ++my)
+        {
+            const double py_km = field.min_y_km + (static_cast<double>(my) / (bake_map_res - 1)) * span_y;
+            const double z_m = -py_km * 1000.0;
+            for (int mx = 0; mx < bake_map_res; ++mx)
+            {
+                const double px_km = field.min_x_km + (static_cast<double>(mx) / (bake_map_res - 1)) * span_x;
+                const double x_m = px_km * 1000.0;
+                const RegionTerrainSample s = field.sample_at_m(x_m, z_m, false);
+                const std::size_t idx = static_cast<std::size_t>(my) * bake_map_res + mx;
+                y_grid[idx] = static_cast<float>(s.y_m);
+
+                const uint8_t dep_b = static_cast<uint8_t>(std::clamp(static_cast<int>(std::lround(s.deposition * 255.0)), 0, 255));
+                const uint8_t flow_b = static_cast<uint8_t>(std::clamp(static_cast<int>(std::lround(s.flow * 255.0)), 0, 255));
+                const uint8_t land_b = (s.bump >= field.sea_level) ? 255u : 0u;
+                out.erosion_rgba[idx * 4 + 0] = dep_b;
+                out.erosion_rgba[idx * 4 + 1] = flow_b;
+                out.erosion_rgba[idx * 4 + 2] = 0;
+                out.erosion_rgba[idx * 4 + 3] = land_b;
+            }
+        }
+
+        for (int my = 0; my < bake_map_res; ++my)
+        {
+            const int y0 = std::max(0, my - 1);
+            const int y1 = std::min(bake_map_res - 1, my + 1);
+            const double z_step = std::max(1.0, (y1 - y0) * dz_m);
+            for (int mx = 0; mx < bake_map_res; ++mx)
+            {
+                const int x0 = std::max(0, mx - 1);
+                const int x1 = std::min(bake_map_res - 1, mx + 1);
+                const double x_step = std::max(1.0, (x1 - x0) * dx_m);
+
+                // Note: my increases with +py_km (which is -Z in Godot)
+                const double d_dx = (static_cast<double>(y_grid[my * bake_map_res + x1]) -
+                                     static_cast<double>(y_grid[my * bake_map_res + x0])) / x_step;
+                const double d_dz = (static_cast<double>(y_grid[y0 * bake_map_res + mx]) -
+                                     static_cast<double>(y_grid[y1 * bake_map_res + mx])) / z_step;
+                const double nx = -d_dx;
+                const double ny = 1.0;
+                const double nz = -d_dz;
+                const double inv = 1.0 / std::sqrt(nx * nx + ny * ny + nz * nz);
+                const std::size_t idx = static_cast<std::size_t>(my) * bake_map_res + mx;
+                out.normal_rgb[idx * 3 + 0] = static_cast<uint8_t>(std::clamp(static_cast<int>(std::lround((nx * inv * 0.5 + 0.5) * 255.0)), 0, 255));
+                out.normal_rgb[idx * 3 + 1] = static_cast<uint8_t>(std::clamp(static_cast<int>(std::lround((ny * inv * 0.5 + 0.5) * 255.0)), 0, 255));
+                out.normal_rgb[idx * 3 + 2] = static_cast<uint8_t>(std::clamp(static_cast<int>(std::lround((nz * inv * 0.5 + 0.5) * 255.0)), 0, 255));
+
+                const double slp = std::sqrt(d_dx * d_dx + d_dz * d_dz);
+                out.erosion_rgba[idx * 4 + 2] = static_cast<uint8_t>(std::clamp(static_cast<int>(std::lround((slp / 1.2) * 255.0)), 0, 255));
+            }
+        }
+    }
+
+    return out;
 }
 }

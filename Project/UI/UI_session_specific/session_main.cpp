@@ -26,7 +26,9 @@
 #include <random>
 #include <cstdint>
 #include <cstddef>
+#include <cstring>
 #include <vector>
+#include <unordered_map>
 
 // Simulation includes
 #include <src/simulation/Simulation.h>
@@ -36,6 +38,8 @@
 #include <src/simulation/Persistence.h>
 #include <src/simulation/SaveManager.h>
 #include <src/Region/RegionTerrain.h>
+#include <src/Region/RegionTerrainField.h>
+#include <src/Region/RegionRivers.h>
 #include <src/Region/RegionCityGrid.h>
 #include <src/globe/PlanetRuntime.h>
 #include <src/globe/SCBodyReader.h>
@@ -567,6 +571,276 @@ Dictionary get_region_terrain(int region_index, double height_range_m)
 	return result;
 }
 
+namespace
+{
+struct ErodedFieldCacheEntry
+{
+	std::uint64_t key = 0;
+	capitalist::ErodedRegionField field;
+};
+static std::unordered_map<int, ErodedFieldCacheEntry> g_eroded_field_cache;
+
+std::vector<capitalist::RegionRiverPortal> parse_river_portals(Array raw_portals)
+{
+	std::vector<capitalist::RegionRiverPortal> portals;
+	portals.reserve(static_cast<std::size_t>(raw_portals.size()));
+	for (int64_t i = 0; i < raw_portals.size(); ++i)
+	{
+		Variant item = raw_portals[i];
+		if (item.get_type() != Variant::DICTIONARY) continue;
+		Dictionary d = item;
+		capitalist::RegionRiverPortal p;
+		p.edge_index = static_cast<int>(int64_t(d.get("edge_index", 0)));
+		p.t = static_cast<double>(d.get("t", 0.5));
+		p.is_incoming = static_cast<bool>(d.get("is_incoming", false));
+		p.flow = static_cast<uint32_t>(std::max<int64_t>(1, int64_t(d.get("flow", 1))));
+		p.tier = static_cast<int>(int64_t(d.get("tier", 1)));
+		portals.push_back(p);
+	}
+	return portals;
+}
+
+std::uint64_t hash_eroded_field_key(
+	const capitalist::RegionData& region,
+	double height_range_m,
+	double erosion_strength,
+	const std::vector<capitalist::RegionRiverPortal>& portals)
+{
+	std::uint64_t h = 14695981039346656037ull;
+	auto mix = [&](std::uint64_t v) {
+		h ^= v;
+		h *= 1099511628211ull;
+	};
+	mix(static_cast<std::uint64_t>(region.triangle_id));
+	mix(static_cast<std::uint64_t>(region.sample_subdivisions));
+	mix(static_cast<std::uint64_t>(std::llround(height_range_m * 10.0)));
+	mix(static_cast<std::uint64_t>(std::llround(erosion_strength * 1000.0)));
+	mix(static_cast<std::uint64_t>(portals.size()));
+	for (const auto& p : portals)
+	{
+		mix(static_cast<std::uint64_t>(p.edge_index));
+		mix(static_cast<std::uint64_t>(std::llround(p.t * 10000.0)));
+		mix(static_cast<std::uint64_t>(p.is_incoming ? 1 : 0));
+		mix(static_cast<std::uint64_t>(p.flow));
+	}
+	return h;
+}
+
+const capitalist::ErodedRegionField& get_or_build_eroded_field(
+	int region_index,
+	const capitalist::RegionData& region,
+	double height_range_m,
+	const std::vector<capitalist::RegionRiverPortal>& portals,
+	double erosion_strength)
+{
+	const std::uint64_t key = hash_eroded_field_key(region, height_range_m, erosion_strength, portals);
+	auto it = g_eroded_field_cache.find(region_index);
+	if (it != g_eroded_field_cache.end() && it->second.key == key && it->second.field.valid)
+	{
+		return it->second.field;
+	}
+	const auto rivers = capitalist::build_region_rivers(region, height_range_m, portals);
+	ErodedFieldCacheEntry entry;
+	entry.key = key;
+	entry.field = capitalist::build_eroded_region_field(region, height_range_m, rivers, erosion_strength, 1.0);
+	g_eroded_field_cache[region_index] = std::move(entry);
+	return g_eroded_field_cache[region_index].field;
+}
+} // anonymous namespace
+
+Dictionary get_region_terrain_eroded(int region_index, double height_range_m, Array raw_portals, double erosion_strength)
+{
+	Dictionary result;
+	if (region_index < 0 || region_index >= static_cast<int>(sim.world.regions.size()))
+	{
+		return result;
+	}
+
+	const capitalist::RegionData& region = sim.world.regions[static_cast<std::size_t>(region_index)];
+	const auto portals = parse_river_portals(raw_portals);
+	const auto& field = get_or_build_eroded_field(region_index, region, height_range_m, portals, erosion_strength);
+	if (!field.valid)
+	{
+		return result;
+	}
+
+	const capitalist::RegionErodedMesh eroded =
+		capitalist::build_region_terrain_eroded(region, field, 720, 512);
+	const auto& mesh = eroded.mesh;
+	if (mesh.vertices.empty())
+	{
+		return result;
+	}
+
+	const int64_t vcount = static_cast<int64_t>(mesh.vertices.size());
+	PackedVector3Array vertices;
+	PackedVector3Array normals;
+	PackedVector2Array uvs;
+	PackedInt32Array indices;
+	PackedFloat32Array height_factors;
+	PackedColorArray erosion_attrs;
+	vertices.resize(vcount);
+	normals.resize(vcount);
+	uvs.resize(vcount);
+	height_factors.resize(vcount);
+	erosion_attrs.resize(vcount);
+	for (int64_t i = 0; i < vcount; ++i)
+	{
+		const auto& v = mesh.vertices[static_cast<std::size_t>(i)];
+		const auto& nm = mesh.normals[static_cast<std::size_t>(i)];
+		vertices.set(i, Vector3(static_cast<real_t>(v.x), static_cast<real_t>(v.y), static_cast<real_t>(v.z)));
+		normals.set(i, Vector3(static_cast<real_t>(nm.x), static_cast<real_t>(nm.y), static_cast<real_t>(nm.z)));
+		uvs.set(i, Vector2(eroded.uv_x[static_cast<std::size_t>(i)], eroded.uv_y[static_cast<std::size_t>(i)]));
+		height_factors.set(i, static_cast<float>(mesh.height_factors[static_cast<std::size_t>(i)]));
+		erosion_attrs.set(i, Color(
+			eroded.deposition[static_cast<std::size_t>(i)] / 255.0f,
+			eroded.flow[static_cast<std::size_t>(i)] / 255.0f,
+			eroded.slope[static_cast<std::size_t>(i)] / 255.0f,
+			1.0f));
+	}
+	indices.resize(static_cast<int64_t>(mesh.indices.size()));
+	for (std::size_t i = 0; i < mesh.indices.size(); ++i)
+	{
+		indices.set(static_cast<int64_t>(i), mesh.indices[i]);
+	}
+
+	PackedByteArray normal_bytes;
+	normal_bytes.resize(static_cast<int64_t>(eroded.normal_rgb.size()));
+	if (!eroded.normal_rgb.empty())
+	{
+		memcpy(normal_bytes.ptrw(), eroded.normal_rgb.data(), eroded.normal_rgb.size());
+	}
+	PackedByteArray erosion_bytes;
+	erosion_bytes.resize(static_cast<int64_t>(eroded.erosion_rgba.size()));
+	if (!eroded.erosion_rgba.empty())
+	{
+		memcpy(erosion_bytes.ptrw(), eroded.erosion_rgba.data(), eroded.erosion_rgba.size());
+	}
+
+	result["vertices"] = vertices;
+	result["normals"] = normals;
+	result["uvs"] = uvs;
+	result["indices"] = indices;
+	result["height_factors"] = height_factors;
+	result["erosion_attrs"] = erosion_attrs;
+	result["map_res"] = eroded.map_res;
+	result["normal_rgb"] = normal_bytes;
+	result["erosion_rgba"] = erosion_bytes;
+	result["edge_cells_10m"] = eroded.edge_cells_10m;
+	result["triangle_id"] = region.triangle_id;
+	result["body_name"] = String::utf8(region.body_name.c_str());
+	result["base_edge_index"] = region.base_edge_index;
+	result["base_edge_name"] = String::utf8(capitalist::get_base_edge_name(region.base_edge_index).c_str());
+	result["sea_level"] = field.sea_level;
+
+	result["corner_a"] = Vector3(static_cast<real_t>(field.corners[0].x * 1000.0), static_cast<real_t>(field.corners[0].y * 1000.0), static_cast<real_t>(-field.corners[0].z * 1000.0));
+	result["corner_b"] = Vector3(static_cast<real_t>(field.corners[1].x * 1000.0), static_cast<real_t>(field.corners[1].y * 1000.0), static_cast<real_t>(-field.corners[1].z * 1000.0));
+	result["corner_c"] = Vector3(static_cast<real_t>(field.corners[2].x * 1000.0), static_cast<real_t>(field.corners[2].y * 1000.0), static_cast<real_t>(-field.corners[2].z * 1000.0));
+
+	const auto dot = [](capitalist::planet::Vec3 a, capitalist::planet::Vec3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; };
+	const capitalist::planet::Vec3 north_pole{0.0, 1.0, 0.0};
+	const double n_dot = dot(north_pole, region.normal);
+	capitalist::planet::Vec3 north_tan{
+		north_pole.x - n_dot * region.normal.x,
+		north_pole.y - n_dot * region.normal.y,
+		north_pole.z - n_dot * region.normal.z
+	};
+	const double north_len = std::sqrt(dot(north_tan, north_tan));
+	if (north_len > 1e-6)
+	{
+		Vector3 north_dir(
+			static_cast<real_t>(dot(north_tan, region.tangent_x) / north_len),
+			0.0f,
+			static_cast<real_t>(-dot(north_tan, region.tangent_y) / north_len));
+		result["north_direction"] = north_dir.normalized();
+	}
+	else
+	{
+		result["north_direction"] = Vector3(0.0f, 0.0f, -1.0f);
+	}
+	return result;
+}
+
+Array get_region_rivers_seated(int region_index, double height_range_m, Array raw_portals, double erosion_strength)
+{
+	Array result;
+	if (region_index < 0 || region_index >= static_cast<int>(sim.world.regions.size()))
+	{
+		return result;
+	}
+	const capitalist::RegionData& region = sim.world.regions[static_cast<std::size_t>(region_index)];
+	const auto portals = parse_river_portals(raw_portals);
+	const auto& field = get_or_build_eroded_field(region_index, region, height_range_m, portals, erosion_strength);
+	const auto polylines = capitalist::build_region_rivers(region, height_range_m, portals);
+	for (const auto& poly : polylines)
+	{
+		const double y_lift = (poly.tier >= 3) ? 32.0 : ((poly.tier == 2) ? 24.0 : 18.0);
+		PackedVector3Array pts;
+		pts.resize(static_cast<int64_t>(poly.points.size()));
+		for (std::size_t k = 0; k < poly.points.size(); ++k)
+		{
+			const auto& v = poly.points[k];
+			double y = v.y;
+			if (field.valid)
+			{
+				y = field.sample_y_only(v.x, v.z) + y_lift;
+			}
+			pts.set(static_cast<int64_t>(k), Vector3(static_cast<real_t>(v.x), static_cast<real_t>(y), static_cast<real_t>(v.z)));
+		}
+		Dictionary entry;
+		entry["points"] = pts;
+		entry["tier"] = poly.tier;
+		entry["width_m"] = poly.width_m;
+		result.append(entry);
+	}
+	return result;
+}
+
+Array get_region_rivers(int region_index, double height_range_m, Array raw_portals)
+{
+	Array result;
+	if (region_index < 0 || region_index >= static_cast<int>(sim.world.regions.size()))
+	{
+		return result;
+	}
+
+	const capitalist::RegionData& region = sim.world.regions[static_cast<std::size_t>(region_index)];
+	std::vector<capitalist::RegionRiverPortal> portals;
+	portals.reserve(static_cast<std::size_t>(raw_portals.size()));
+	for (int64_t i = 0; i < raw_portals.size(); ++i)
+	{
+		Variant item = raw_portals[i];
+		if (item.get_type() != Variant::DICTIONARY) continue;
+		Dictionary d = item;
+		capitalist::RegionRiverPortal p;
+		p.edge_index = static_cast<int>(int64_t(d.get("edge_index", 0)));
+		p.t = static_cast<double>(d.get("t", 0.5));
+		p.is_incoming = static_cast<bool>(d.get("is_incoming", false));
+		p.flow = static_cast<uint32_t>(std::max<int64_t>(1, int64_t(d.get("flow", 1))));
+		p.tier = static_cast<int>(int64_t(d.get("tier", 1)));
+		portals.push_back(p);
+	}
+
+	const auto polylines = capitalist::build_region_rivers(region, height_range_m, portals);
+	for (const auto& poly : polylines)
+	{
+		PackedVector3Array pts;
+		pts.resize(static_cast<int64_t>(poly.points.size()));
+		for (std::size_t k = 0; k < poly.points.size(); ++k)
+		{
+			const auto& v = poly.points[k];
+			pts.set(static_cast<int64_t>(k), Vector3(
+				static_cast<real_t>(v.x), static_cast<real_t>(v.y), static_cast<real_t>(v.z)));
+		}
+		Dictionary entry;
+		entry["points"] = pts;
+		entry["tier"] = poly.tier;
+		entry["width_m"] = poly.width_m;
+		result.append(entry);
+	}
+	return result;
+}
+
 Array get_region_city_tiles(int region_index, double height_range_m)
 {
 	Array result;
@@ -805,11 +1079,148 @@ Dictionary get_city_tile_terrain(int region_index, int tile_id, double height_ra
 			{
 				corners.set(c, Vector3(static_cast<real_t>(t.corners_m[c].x), static_cast<real_t>(t.corners_m[c].y), static_cast<real_t>(t.corners_m[c].z)));
 			}
-			result["corners"] = corners;
+					result["corners"] = corners;
 			break;
 		}
 	}
 
+	return result;
+}
+
+Dictionary get_city_tile_10m_data(int region_index, int tile_id, double height_range_m, Array raw_portals, double erosion_strength)
+{
+	Dictionary result;
+	if (region_index < 0 || region_index >= static_cast<int>(sim.world.regions.size()))
+	{
+		return result;
+	}
+
+	capitalist::RegionData& region = sim.world.regions[static_cast<std::size_t>(region_index)];
+	if (region.city_tiles.empty())
+	{
+		sim.generate_region_city_tiles(static_cast<std::size_t>(region_index), height_range_m);
+	}
+
+	const auto portals = parse_river_portals(raw_portals);
+	const auto& field = get_or_build_eroded_field(region_index, region, height_range_m, portals, erosion_strength);
+	if (!field.valid)
+	{
+		return result;
+	}
+
+	const capitalist::CityTile10mData data10 =
+		capitalist::build_city_tile_terrain_10m(region, tile_id, field, 200);
+	const auto& mesh = data10.mesh;
+	if (mesh.vertices.empty() || !data10.tile)
+	{
+		return result;
+	}
+
+	const int64_t vcount = static_cast<int64_t>(mesh.vertices.size());
+	PackedVector3Array vertices;
+	PackedVector3Array normals;
+	PackedInt32Array indices;
+	PackedFloat32Array height_factors;
+	vertices.resize(vcount);
+	normals.resize(vcount);
+	height_factors.resize(vcount);
+	for (int64_t i = 0; i < vcount; ++i)
+	{
+		const auto& v = mesh.vertices[static_cast<std::size_t>(i)];
+		const auto& nm = mesh.normals[static_cast<std::size_t>(i)];
+		vertices.set(i, Vector3(static_cast<real_t>(v.x), static_cast<real_t>(v.y), static_cast<real_t>(v.z)));
+		normals.set(i, Vector3(static_cast<real_t>(nm.x), static_cast<real_t>(nm.y), static_cast<real_t>(nm.z)));
+		height_factors.set(i, static_cast<float>(mesh.height_factors[static_cast<std::size_t>(i)]));
+	}
+	indices.resize(static_cast<int64_t>(mesh.indices.size()));
+	for (std::size_t i = 0; i < mesh.indices.size(); ++i)
+	{
+		indices.set(static_cast<int64_t>(i), mesh.indices[i]);
+	}
+
+	PackedFloat32Array cell_heights_m;
+	PackedFloat32Array cell_bump;
+	PackedByteArray cell_slope;
+	PackedByteArray cell_deposition;
+	PackedByteArray cell_flow;
+	PackedByteArray cell_river_tier;
+	PackedByteArray normal_rgb;
+	PackedByteArray erosion_rgba;
+
+	cell_heights_m.resize(static_cast<int64_t>(data10.cell_heights_m.size()));
+	if (!data10.cell_heights_m.empty()) memcpy(cell_heights_m.ptrw(), data10.cell_heights_m.data(), data10.cell_heights_m.size() * sizeof(float));
+	cell_bump.resize(static_cast<int64_t>(data10.cell_bump.size()));
+	if (!data10.cell_bump.empty()) memcpy(cell_bump.ptrw(), data10.cell_bump.data(), data10.cell_bump.size() * sizeof(float));
+	cell_slope.resize(static_cast<int64_t>(data10.cell_slope.size()));
+	if (!data10.cell_slope.empty()) memcpy(cell_slope.ptrw(), data10.cell_slope.data(), data10.cell_slope.size());
+	cell_deposition.resize(static_cast<int64_t>(data10.cell_deposition.size()));
+	if (!data10.cell_deposition.empty()) memcpy(cell_deposition.ptrw(), data10.cell_deposition.data(), data10.cell_deposition.size());
+	cell_flow.resize(static_cast<int64_t>(data10.cell_flow.size()));
+	if (!data10.cell_flow.empty()) memcpy(cell_flow.ptrw(), data10.cell_flow.data(), data10.cell_flow.size());
+	cell_river_tier.resize(static_cast<int64_t>(data10.cell_river_tier.size()));
+	if (!data10.cell_river_tier.empty()) memcpy(cell_river_tier.ptrw(), data10.cell_river_tier.data(), data10.cell_river_tier.size());
+	normal_rgb.resize(static_cast<int64_t>(data10.normal_rgb.size()));
+	if (!data10.normal_rgb.empty()) memcpy(normal_rgb.ptrw(), data10.normal_rgb.data(), data10.normal_rgb.size());
+	erosion_rgba.resize(static_cast<int64_t>(data10.erosion_rgba.size()));
+	if (!data10.erosion_rgba.empty()) memcpy(erosion_rgba.ptrw(), data10.erosion_rgba.data(), data10.erosion_rgba.size());
+
+	result["vertices"] = vertices;
+	result["normals"] = normals;
+	result["indices"] = indices;
+	result["height_factors"] = height_factors;
+	result["render_divisions"] = data10.render_divisions;
+	result["cell_res"] = data10.cell_res;
+	result["cell_heights_m"] = cell_heights_m;
+	result["cell_bump"] = cell_bump;
+	result["cell_slope"] = cell_slope;
+	result["cell_deposition"] = cell_deposition;
+	result["cell_flow"] = cell_flow;
+	result["cell_river_tier"] = cell_river_tier;
+	result["normal_rgb"] = normal_rgb;
+	result["erosion_rgba"] = erosion_rgba;
+	result["tile_id"] = tile_id;
+	result["region_index"] = region_index;
+	result["triangle_id"] = region.triangle_id;
+	result["body_name"] = String::utf8(region.body_name.c_str());
+	result["sea_level"] = field.sea_level;
+	result["edge_cells_10m"] = field.edge_cells_10m;
+
+	const auto dot = [](capitalist::planet::Vec3 a, capitalist::planet::Vec3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; };
+	const capitalist::planet::Vec3 north_pole{0.0, 1.0, 0.0};
+	const double n_dot = dot(north_pole, region.normal);
+	capitalist::planet::Vec3 north_tan{
+		north_pole.x - n_dot * region.normal.x,
+		north_pole.y - n_dot * region.normal.y,
+		north_pole.z - n_dot * region.normal.z
+	};
+	const double north_len = std::sqrt(dot(north_tan, north_tan));
+	if (north_len > 1e-6)
+	{
+		Vector3 north_dir(
+			static_cast<real_t>(dot(north_tan, region.tangent_x) / north_len),
+			0.0f,
+			static_cast<real_t>(-dot(north_tan, region.tangent_y) / north_len));
+		result["north_direction"] = north_dir.normalized();
+	}
+	else
+	{
+		result["north_direction"] = Vector3(0.0f, 0.0f, -1.0f);
+	}
+
+	const auto& t = *data10.tile;
+	result["size_km"] = t.size_km;
+	result["is_edge"] = t.is_edge_tile;
+	// Re-seat tile center onto the eroded 10m field so camera & grid start flush with terrain
+	const double center_y = field.sample_y_only(t.center_m.x, t.center_m.z);
+	result["center"] = Vector3(static_cast<real_t>(t.center_m.x), static_cast<real_t>(center_y), static_cast<real_t>(t.center_m.z));
+	PackedVector3Array corners;
+	corners.resize(4);
+	for (int c = 0; c < 4; ++c)
+	{
+		const double cy_m = field.sample_y_only(t.corners_m[c].x, t.corners_m[c].z);
+		corners.set(c, Vector3(static_cast<real_t>(t.corners_m[c].x), static_cast<real_t>(cy_m), static_cast<real_t>(t.corners_m[c].z)));
+	}
+	result["corners"] = corners;
 	return result;
 }
 

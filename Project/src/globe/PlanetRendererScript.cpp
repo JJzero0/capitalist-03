@@ -34,6 +34,7 @@
 #include <Godot/variant/packed_string_array.hpp>
 
 #include <JenovaSDK.h>
+#include <src/globe/GlobeNavGraph.h>
 #include <src/globe/PlanetRuntime.h>
 #include <src/globe/SCBodyReader.h>
 
@@ -67,6 +68,8 @@ std::weak_ptr<const capitalist::PlanetData> g_bump_planet;
 constexpr int kOceanCdfBins = 4096;
 std::vector<double> g_ocean_cdf;
 std::weak_ptr<const capitalist::PlanetData> g_ocean_cdf_planet;
+capitalist::planet::nav::NavGraph g_nav_graph;
+std::weak_ptr<const capitalist::PlanetData> g_nav_planet;
 std::vector<uint64_t> g_planet_instance_ids;
 Ref<ShaderMaterial> g_planet_shader_material;
 Ref<StandardMaterial3D> g_planet_edge_material;
@@ -528,6 +531,343 @@ void build_ocean_cdf_from_image(const Ref<Image>& image,
 	g_ocean_cdf_planet = data;
 }
 
+bool ensure_nav_graph_ready(double* out_ms = nullptr, bool* out_cached = nullptr)
+{
+	const double t0 = GetTime();
+	if (out_cached) *out_cached = false;
+
+	const auto planet_data = capitalist::planet::current_planet_data();
+	const capitalist::planet::PlanetConfig& config = capitalist::planet::current_planet_config();
+	const capitalist::planet::IcoSphereGrid& grid = get_grid();
+	if (!planet_data || grid.triangles.empty())
+	{
+		return false;
+	}
+
+	const double active_sea = capitalist::planet::is_sea_level_committed()
+		? capitalist::planet::committed_sea_level()
+		: g_current_sea_level;
+	const int tri_count = static_cast<int>(grid.triangles.size());
+
+	if (g_nav_planet.lock() == planet_data &&
+		g_nav_graph.is_valid_for(config.body_name, tri_count, active_sea))
+	{
+		if (out_cached) *out_cached = true;
+		if (out_ms) *out_ms = (GetTime() - t0) * 1000.0;
+		return true;
+	}
+
+	// Build safe cache path under user://nav_cache/
+	std::string safe_body;
+	safe_body.reserve(config.body_name.size());
+	for (char ch : config.body_name)
+	{
+		if ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
+			(ch >= '0' && ch <= '9') || ch == '_' || ch == '-')
+		{
+			safe_body.push_back(ch);
+		}
+		else
+		{
+			safe_body.push_back('_');
+		}
+	}
+	if (safe_body.empty()) safe_body = "planet";
+
+	const int sea_q = static_cast<int>(std::lround(active_sea * 100000.0));
+	const String cache_dir_abs = ProjectSettings::get_singleton()->globalize_path("user://nav_cache");
+	DirAccess::make_dir_recursive_absolute(cache_dir_abs);
+	const String cache_file = cache_dir_abs + String("/") +
+		String::utf8(safe_body.c_str()) + String("_") +
+		String::num_int64(tri_count) + String("_") +
+		String::num_int64(sea_q) + String("_s") +
+		String::num_int64(capitalist::planet::nav::kBakeSubdiv) + String(".gnav");
+	const CharString cache_file_utf8 = cache_file.utf8();
+	const std::string cache_path(cache_file_utf8.get_data());
+
+	if (g_nav_graph.load_from_file(cache_path, grid, config.body_name, active_sea, config.radius_km))
+	{
+		g_nav_planet = planet_data;
+		if (out_cached) *out_cached = true;
+		if (out_ms) *out_ms = (GetTime() - t0) * 1000.0;
+		Output("Loaded cached globe nav graph: %s (%.1f ms)", cache_path.c_str(), out_ms ? *out_ms : 0.0);
+		return true;
+	}
+
+	// Ensure bump image is available for baking
+	if (!g_bump_image.is_valid() || g_bump_planet.lock() != planet_data)
+	{
+		const String path = String::utf8(config.bump_texture_path.c_str());
+		Ref<Image> img = load_planet_image(path);
+		if (!img.is_valid() || img->is_empty())
+		{
+			Output("GlobeNavGraph: bump image unavailable at %s", config.bump_texture_path.c_str());
+			return false;
+		}
+		g_bump_image = img;
+		g_texture_width = img->get_width();
+		g_texture_height = img->get_height();
+		g_bump_planet = planet_data;
+	}
+
+	Ref<Image> work_img = g_bump_image;
+	if (work_img->is_compressed())
+	{
+		work_img = work_img->duplicate();
+		work_img->decompress();
+	}
+
+	const int w = work_img->get_width();
+	const int h_px = work_img->get_height();
+	if (w <= 0 || h_px <= 0) return false;
+
+	const Image::Format fmt = work_img->get_format();
+	const PackedByteArray bytes = work_img->get_data();
+	const int64_t byte_len = bytes.size();
+	const uint8_t* ptr = bytes.ptr();
+	const bool fast_l8 = (fmt == Image::FORMAT_L8 && byte_len >= static_cast<int64_t>(w) * h_px);
+	const bool fast_la8 = (fmt == Image::FORMAT_LA8 && byte_len >= static_cast<int64_t>(w) * h_px * 2);
+	const bool fast_rgb8 = (fmt == Image::FORMAT_RGB8 && byte_len >= static_cast<int64_t>(w) * h_px * 3);
+	const bool fast_rgba8 = (fmt == Image::FORMAT_RGBA8 && byte_len >= static_cast<int64_t>(w) * h_px * 4);
+	const double inv_255 = 1.0 / 255.0;
+	const double inv_255_3 = 1.0 / (255.0 * 3.0);
+
+	auto fast_height = [&](double u, double v) -> double {
+		double fu = u - std::floor(u);
+		int x = static_cast<int>(fu * static_cast<double>(w));
+		if (x >= w) x -= w;
+		if (x < 0) x += w;
+		int y = static_cast<int>(std::clamp(v, 0.0, 0.999999) * static_cast<double>(h_px));
+		if (y >= h_px) y = h_px - 1;
+		if (y < 0) y = 0;
+		const size_t idx = static_cast<size_t>(y) * static_cast<size_t>(w) + static_cast<size_t>(x);
+		if (fast_l8) return ptr[idx] * inv_255;
+		if (fast_la8) return ptr[idx * 2] * inv_255;
+		if (fast_rgb8)
+		{
+			const size_t b = idx * 3;
+			return (static_cast<int>(ptr[b]) + ptr[b + 1] + ptr[b + 2]) * inv_255_3;
+		}
+		if (fast_rgba8)
+		{
+			const size_t b = idx * 4;
+			return (static_cast<int>(ptr[b]) + ptr[b + 1] + ptr[b + 2]) * inv_255_3;
+		}
+		const Color c = work_img->get_pixel(x, y);
+		return (static_cast<double>(c.r) + c.g + c.b) / 3.0;
+	};
+
+	Output("Baking globe nav graph (%d triangles, %dx%d map, sea=%.5f)...", tri_count, w, h_px, active_sea);
+	g_nav_graph.bake(grid, config.body_name, config.radius_km, active_sea, fast_height);
+	g_nav_planet = planet_data;
+	g_nav_graph.save_to_file(cache_path);
+
+	if (out_ms) *out_ms = (GetTime() - t0) * 1000.0;
+	Output("Globe nav graph baked & cached: %s (%.1f ms)", cache_path.c_str(), out_ms ? *out_ms : 0.0);
+	return true;
+}
+
+Dictionary compute_globe_routes_impl(PackedInt32Array triangle_ids)
+{
+	Dictionary out;
+	if (triangle_ids.size() < 2)
+	{
+		return out;
+	}
+
+	double bake_ms = 0.0;
+	bool cached = false;
+	if (!ensure_nav_graph_ready(&bake_ms, &cached))
+	{
+		out["error"] = String("Nav graph unavailable");
+		return out;
+	}
+
+	const double radius_km = g_nav_graph.radius_km;
+	const auto& centers = g_nav_graph.unit_centers;
+	const int n_tris = g_nav_graph.triangle_count;
+
+	// 1. Air / Straight (great-circle slerp between consecutive selected triangle centers)
+	PackedVector3Array air_pts;
+	double air_km = 0.0;
+	for (int64_t i = 0; i + 1 < triangle_ids.size(); ++i)
+	{
+		const int a = triangle_ids[i];
+		const int b = triangle_ids[i + 1];
+		if (a < 0 || a >= n_tris || b < 0 || b >= n_tris) continue;
+		const capitalist::planet::Vec3& va = centers[a];
+		const capitalist::planet::Vec3& vb = centers[b];
+		const double dot = std::clamp(va.x * vb.x + va.y * vb.y + va.z * vb.z, -1.0, 1.0);
+		const double omega = std::acos(dot);
+		air_km += omega * radius_km;
+		const int steps = std::max(8, static_cast<int>(std::ceil(omega * radius_km / 100.0)));
+		const double sin_omega = std::sin(omega);
+		const int start_s = (i == 0) ? 0 : 1;
+		for (int s = start_s; s <= steps; ++s)
+		{
+			const double t = static_cast<double>(s) / static_cast<double>(steps);
+			capitalist::planet::Vec3 p;
+			if (sin_omega < 1e-6)
+			{
+				p = capitalist::planet::nav::NavGraph::normalize_vec({
+					va.x * (1.0 - t) + vb.x * t,
+					va.y * (1.0 - t) + vb.y * t,
+					va.z * (1.0 - t) + vb.z * t
+				});
+			}
+			else
+			{
+				const double wa = std::sin((1.0 - t) * omega) / sin_omega;
+				const double wb = std::sin(t * omega) / sin_omega;
+				p = { wa * va.x + wb * vb.x, wa * va.y + wb * vb.y, wa * va.z + wb * vb.z };
+			}
+			air_pts.append(Vector3(static_cast<real_t>(p.x), static_cast<real_t>(p.y), static_cast<real_t>(p.z)));
+		}
+	}
+	Dictionary air_dict;
+	air_dict["dirs"] = air_pts;
+	air_dict["total_km"] = air_km;
+	air_dict["valid"] = (air_pts.size() >= 2);
+	out["air"] = air_dict;
+
+	auto build_surface_route = [&](capitalist::planet::nav::RouteMode mode) -> Dictionary {
+		PackedVector3Array dirs;
+		PackedInt32Array out_ids;
+		double total_km = 0.0;
+		double water_km = 0.0;
+		double land_km = 0.0;
+		double total_cost = 0.0;
+		int switches = 0;
+		uint8_t min_tier = 4;
+		bool all_valid = true;
+
+		for (int64_t i = 0; i + 1 < triangle_ids.size(); ++i)
+		{
+			const int a = triangle_ids[i];
+			const int b = triangle_ids[i + 1];
+			if (a < 0 || a >= n_tris || b < 0 || b >= n_tris)
+			{
+				all_valid = false;
+				continue;
+			}
+			const auto leg = g_nav_graph.find_route(a, b, mode);
+			if (!leg.valid)
+			{
+				all_valid = false;
+				continue;
+			}
+			total_km += leg.total_km;
+			water_km += leg.water_km;
+			land_km += leg.land_km;
+			total_cost += leg.total_cost;
+			switches += leg.switches;
+			if (leg.min_depth_tier > 0 && leg.min_depth_tier < min_tier)
+			{
+				min_tier = leg.min_depth_tier;
+			}
+			const size_t start_k = (i == 0 || dirs.is_empty()) ? 0 : 1;
+			for (size_t k = start_k; k < leg.triangle_ids.size(); ++k)
+			{
+				const int tid = leg.triangle_ids[k];
+				const auto& d = centers[tid];
+				dirs.append(Vector3(static_cast<real_t>(d.x), static_cast<real_t>(d.y), static_cast<real_t>(d.z)));
+				out_ids.append(tid);
+			}
+		}
+
+		const uint8_t final_tier = (min_tier <= 3) ? min_tier : 0;
+		Dictionary r;
+		r["dirs"] = dirs;
+		r["triangle_ids"] = out_ids;
+		r["total_km"] = total_km;
+		r["water_km"] = water_km;
+		r["land_km"] = land_km;
+		r["total_cost"] = total_cost;
+		r["switches"] = switches;
+		r["min_depth_tier"] = static_cast<int>(final_tier);
+		r["min_depth_name"] = String(capitalist::planet::nav::depth_tier_name(final_tier));
+		r["valid"] = all_valid && (dirs.size() >= 2);
+		return r;
+	};
+
+	out["water"] = build_surface_route(capitalist::planet::nav::ROUTE_WATER_MAX);
+	out["land"] = build_surface_route(capitalist::planet::nav::ROUTE_LAND_MAX);
+	out["bake_ms"] = bake_ms;
+	out["cached"] = cached;
+	out["radius_km"] = radius_km;
+	return out;
+}
+
+Dictionary get_triangle_nav_info_impl(int triangle_id)
+{
+	Dictionary info;
+	if (!ensure_nav_graph_ready() || triangle_id < 0 || triangle_id >= g_nav_graph.triangle_count)
+	{
+		return info;
+	}
+	const auto& nt = g_nav_graph.triangles[triangle_id];
+	info["land_pct"] = static_cast<double>(nt.land_fraction) / 255.0 * 100.0;
+	info["terrain_index"] = static_cast<int>(nt.terrain_index);
+	info["land_cost_mult"] = nt.land_cost_multiplier();
+	info["water_conn_bits"] = static_cast<int>(nt.water_conn_bits);
+	info["land_conn_bits"] = static_cast<int>(nt.land_conn_bits);
+	info["depth_ab"] = static_cast<int>(nt.water_depth_tier[0]);
+	info["depth_bc"] = static_cast<int>(nt.water_depth_tier[1]);
+	info["depth_ca"] = static_cast<int>(nt.water_depth_tier[2]);
+	info["river_flow"] = static_cast<int>(nt.flow_accum);
+	info["river_tier"] = static_cast<int>(nt.river_tier);
+	return info;
+}
+
+Array get_region_river_portals_impl(int triangle_id, int min_flow)
+{
+	Array out;
+	if (!ensure_nav_graph_ready() || triangle_id < 0 || triangle_id >= g_nav_graph.triangle_count)
+	{
+		return out;
+	}
+	const uint32_t mf = static_cast<uint32_t>(std::max(1, min_flow));
+	const auto portals = g_nav_graph.get_river_portals(triangle_id, mf);
+	for (const auto& p : portals)
+	{
+		Dictionary d;
+		d["edge_index"] = p.edge_index;
+		d["t"] = p.t;
+		d["is_incoming"] = p.is_incoming;
+		d["flow"] = static_cast<int64_t>(p.flow);
+		d["tier"] = static_cast<int>(p.tier);
+		out.append(d);
+	}
+	return out;
+}
+
+Dictionary get_global_river_lines_impl(int min_flow)
+{
+	Dictionary out;
+	if (!ensure_nav_graph_ready())
+	{
+		return out;
+	}
+	const capitalist::planet::IcoSphereGrid& grid = get_grid();
+	const uint32_t mf = static_cast<uint32_t>(std::max(1, min_flow));
+	const auto segs = g_nav_graph.get_global_river_segments(grid, mf);
+
+	PackedVector3Array tier1, tier2, tier3;
+	for (const auto& s : segs)
+	{
+		const Vector3 a(static_cast<real_t>(s.dir_a.x), static_cast<real_t>(s.dir_a.y), static_cast<real_t>(s.dir_a.z));
+		const Vector3 b(static_cast<real_t>(s.dir_b.x), static_cast<real_t>(s.dir_b.y), static_cast<real_t>(s.dir_b.z));
+		if (s.tier >= 3) { tier3.append(a); tier3.append(b); }
+		else if (s.tier == 2) { tier2.append(a); tier2.append(b); }
+		else { tier1.append(a); tier1.append(b); }
+	}
+	out["tier1"] = tier1;
+	out["tier2"] = tier2;
+	out["tier3"] = tier3;
+	out["radius_km"] = g_nav_graph.radius_km;
+	return out;
+}
+
 bool ensure_ocean_cdf_built()
 {
 	const auto data = capitalist::planet::current_planet_data();
@@ -918,7 +1258,7 @@ void rebuild_planet_mesh_impl(MeshInstance3D* planet)
 	Ref<StandardMaterial3D> edge_material;
 	edge_material.instantiate();
 	edge_material->set_transparency(BaseMaterial3D::TRANSPARENCY_ALPHA);
-	edge_material->set_albedo(Color(0.55f, 0.20f, 0.70f, g_grid_visible ? 0.28f : 0.0f));
+	edge_material->set_albedo(Color(0.80f, 0.48f, 0.96f, g_grid_visible ? 0.62f : 0.0f));
 	edge_material->set_shading_mode(BaseMaterial3D::SHADING_MODE_UNSHADED);
 	edge_material->set_cull_mode(BaseMaterial3D::CULL_DISABLED);
 	g_planet_edge_material = edge_material;
@@ -1126,6 +1466,8 @@ void set_sea_level(double val)
 void commit_sea_level(double val)
 {
 	g_current_sea_level = std::clamp(val, 0.0, 1.0);
+	g_nav_planet.reset();
+	g_nav_graph = capitalist::planet::nav::NavGraph{};
 	if (g_planet_shader_material.is_valid())
 	{
 		g_planet_shader_material->set_shader_parameter(
@@ -1189,7 +1531,7 @@ double get_ocean_percentage(double sea_level)
 void set_grid_visible(int visible)
 {
 	g_grid_visible = (visible != 0);
-	const Color grid_albedo = Color(0.55f, 0.20f, 0.70f, g_grid_visible ? 0.28f : 0.0f);
+	const Color grid_albedo = Color(0.80f, 0.48f, 0.96f, g_grid_visible ? 0.62f : 0.0f);
 
 	if (g_planet_edge_material.is_valid())
 	{
@@ -1468,11 +1810,13 @@ bool load_planet_from_folder(const String& folder_path, const String& target_bod
 	// Reset committed sea level flag when loading a new planet in editor
 	capitalist::planet::uncommit_sea_level();
 
-	// Invalidate cached bump image & ocean CDF
+	// Invalidate cached bump image, ocean CDF & nav graph
 	g_bump_image.unref();
 	g_bump_planet.reset();
 	g_ocean_cdf.clear();
 	g_ocean_cdf_planet.reset();
+	g_nav_planet.reset();
+	g_nav_graph = capitalist::planet::nav::NavGraph{};
 
 	if (!s_planet_node && !g_planet_instance_ids.empty())
 	{
@@ -1483,6 +1827,26 @@ bool load_planet_from_folder(const String& folder_path, const String& target_bod
 		rebuild_planet_mesh_impl(s_planet_node);
 	}
 	return true;
+}
+
+Dictionary compute_globe_routes(PackedInt32Array triangle_ids)
+{
+	return compute_globe_routes_impl(triangle_ids);
+}
+
+Dictionary get_triangle_nav_info(int triangle_id)
+{
+	return get_triangle_nav_info_impl(triangle_id);
+}
+
+Array get_region_river_portals(int triangle_id, int min_flow)
+{
+	return get_region_river_portals_impl(triangle_id, min_flow);
+}
+
+Dictionary get_global_river_lines(int min_flow)
+{
+	return get_global_river_lines_impl(min_flow);
 }
 
 JENOVA_SCRIPT_END

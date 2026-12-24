@@ -45,7 +45,7 @@ const GLOBE_3D_VIEW_SCENE := preload("res://UI/Components/Maps_scenes/Globe_scen
 # State
 var planet_3d_node: Node = null
 var camera_node: Camera3D = null
-var current_folder: String = "<PLANET_DATA_DIR>/Earth/"
+var current_folder: String = "C:/Users/User/Desktop/CAPITALIST/Earth/"
 var current_sc_path: String = ""
 var current_bump_path: String = ""
 var current_body_name: String = "Earth"
@@ -126,7 +126,7 @@ func _connect_ui_signals() -> void:
 		file_dialog.popup_centered(Vector2i(860, 540))
 	)
 	quick_earth_btn.pressed.connect(func():
-		folder_line_edit.text = "<PLANET_DATA_DIR>/Earth/"
+		folder_line_edit.text = "C:/Users/User/Desktop/CAPITALIST/Earth/"
 		body_line_edit.text = "Earth"
 		_scan_folder(folder_line_edit.text, true)
 	)
@@ -179,7 +179,7 @@ func _find_planet_and_camera() -> void:
 
 
 func _initial_load() -> void:
-	var earth_path := "<PLANET_DATA_DIR>/Earth/"
+	var earth_path := "C:/Users/User/Desktop/CAPITALIST/Earth/"
 	if DirAccess.dir_exists_absolute(earth_path):
 		folder_line_edit.text = earth_path
 		_scan_folder(earth_path, true)
@@ -301,15 +301,15 @@ func _on_toggle_grid_pressed() -> void:
 
 func _apply_grid_visibility() -> void:
 	if planet_3d_node != null:
+		if planet_3d_node.has_method("set_grid_visible"):
+			planet_3d_node.call("set_grid_visible", 1 if is_grid_on else 0)
 		var grid_child := planet_3d_node.find_child("GridWireframe", true, false) as MeshInstance3D
 		if grid_child != null:
 			grid_child.visible = is_grid_on
 			if grid_child.mesh != null and grid_child.mesh.get_surface_count() > 0:
 				var mat := grid_child.mesh.surface_get_material(0) as StandardMaterial3D
 				if mat != null:
-					mat.albedo_color = Color(0.55, 0.20, 0.70, 0.28 if is_grid_on else 0.0)
-		if planet_3d_node.has_method("set_grid_visible"):
-			planet_3d_node.call("set_grid_visible", 1 if is_grid_on else 0)
+					mat.albedo_color = Color(0.80, 0.48, 0.96, 0.62 if is_grid_on else 0.0)
 	_update_grid_ui()
 
 
