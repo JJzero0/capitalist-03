@@ -1,0 +1,2149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Capitalist 03 — Architecture Mindmap</title>
+<style>
+  :root {
+    --bg: #0e1016;
+    --bg-dot: #202433;
+    --surface: #161a24;
+    --surface-hover: #1e2433;
+    --border: #2a3144;
+    --text: #e8ecf4;
+    --text-muted: #94a0b8;
+    --text-dim: #68738b;
+
+    --c-core: #6366f1;
+    --c-built: #10b981;
+    --c-pop: #f59e0b;
+    --c-time: #06b6d4;
+    --c-world: #ec4899;
+    --c-rel: #8b5cf6;
+    --c-warn: #ef4444;
+    --c-fix: #22c55e;
+
+    --shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+    --shadow-lg: 0 20px 55px rgba(0, 0, 0, 0.65);
+    --font: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --mono: "JetBrains Mono", "Cascadia Code", "Fira Code", Consolas, monospace;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font);
+    user-select: none;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Subtle dot-grid canvas */
+  #viewport {
+    position: fixed;
+    inset: 0;
+    cursor: grab;
+    background-image: radial-gradient(var(--bg-dot) 1.15px, transparent 1.15px);
+    background-size: 24px 24px;
+    overflow: hidden;
+  }
+  #viewport.panning { cursor: grabbing; }
+
+  #stage {
+    position: absolute;
+    left: 0;
+    top: 0;
+    transform-origin: 0 0;
+    will-change: transform;
+  }
+
+  #edges-svg {
+    position: absolute;
+    left: 0;
+    top: 0;
+    overflow: visible;
+    pointer-events: none;
+  }
+
+  #nodes-layer {
+    position: absolute;
+    left: 0;
+    top: 0;
+  }
+
+  /* XMind-style Nodes */
+  .node {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 14px;
+    border-radius: 10px;
+    background: var(--surface);
+    border: 1.5px solid var(--border);
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.25;
+    white-space: nowrap;
+    cursor: pointer;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+    transition:
+      opacity 0.18s ease,
+      border-color 0.18s ease,
+      background 0.18s ease,
+      box-shadow 0.18s ease,
+      transform 0.15s ease;
+  }
+
+  .node:hover,
+  .node.active {
+    background: var(--surface-hover);
+    border-color: var(--accent, var(--c-core));
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent, var(--c-core)) 24%, transparent), var(--shadow);
+    z-index: 30;
+  }
+
+  .node.pinned {
+    border-color: #ffffff;
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent, var(--c-core)) 45%, transparent), var(--shadow);
+    z-index: 35;
+  }
+
+  .node.dimmed {
+    opacity: 0.22;
+  }
+
+  .node.search-hit {
+    animation: pulseHit 1.2s ease-out 2;
+    border-color: #facc15 !important;
+  }
+
+  @keyframes pulseHit {
+    0% { box-shadow: 0 0 0 0 rgba(250, 204, 21, 0.8); }
+    100% { box-shadow: 0 0 0 18px rgba(250, 204, 21, 0); }
+  }
+
+  .node.level-0 {
+    padding: 16px 26px;
+    border-radius: 18px;
+    background: linear-gradient(135deg, #252b44 0%, #151929 100%);
+    border: 2px solid #818cf8;
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    box-shadow: 0 0 40px rgba(99, 102, 241, 0.28), var(--shadow);
+  }
+
+  .node.level-1 {
+    padding: 10px 16px;
+    border-radius: 12px;
+    font-size: 14px;
+    font-weight: 600;
+    border-color: color-mix(in srgb, var(--accent, var(--c-core)) 65%, var(--border));
+    background: linear-gradient(180deg, color-mix(in srgb, var(--accent, var(--c-core)) 16%, #181c28) 0%, #151924 100%);
+  }
+
+  .node.level-2 {
+    padding: 7px 13px;
+    font-size: 12.5px;
+    font-weight: 500;
+    border-radius: 9px;
+  }
+
+  .node.level-3 {
+    padding: 5px 11px;
+    font-size: 11.5px;
+    font-weight: 500;
+    border-radius: 7px;
+    background: #131620;
+    border-width: 1px;
+  }
+
+  .node .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 999px;
+    background: var(--dot-color, var(--accent, var(--c-core)));
+    flex-shrink: 0;
+  }
+
+  .node .tag {
+    font-size: 10px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    padding: 2px 6px;
+    border-radius: 5px;
+    background: color-mix(in srgb, var(--dot-color, var(--accent)) 18%, transparent);
+    color: color-mix(in srgb, var(--dot-color, var(--accent)) 85%, #ffffff);
+    flex-shrink: 0;
+  }
+
+  .node .collapse-btn {
+    width: 17px;
+    height: 17px;
+    border-radius: 999px;
+    background: #23283a;
+    border: 1px solid #3c4560;
+    color: var(--text-muted);
+    font-size: 11px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+    margin-left: 2px;
+    transition: background 0.15s, color 0.15s;
+  }
+  .node .collapse-btn:hover {
+    background: var(--accent, var(--c-core));
+    border-color: var(--accent, var(--c-core));
+    color: #fff;
+  }
+
+  /* Comparison labels (Sketch vs Fixed view) */
+  .group-banner {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    padding: 8px 18px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    border: 1px solid;
+    pointer-events: none;
+  }
+
+  /* SVG Edges */
+  .edge-branch {
+    fill: none;
+    stroke-linecap: round;
+    transition: opacity 0.18s ease, stroke-width 0.18s ease;
+  }
+  .edge-branch.dimmed { opacity: 0.12; }
+  .edge-branch.highlight { stroke-width: 3px !important; opacity: 1 !important; }
+
+  .edge-cross {
+    fill: none;
+    stroke-dasharray: 6 5;
+    stroke-linecap: round;
+    transition: opacity 0.18s ease, stroke-width 0.18s ease;
+  }
+  .edge-cross.dimmed { opacity: 0.06; }
+  .edge-cross.highlight {
+    opacity: 1 !important;
+    stroke-width: 2.6px !important;
+    animation: dashFlow 0.9s linear infinite;
+  }
+  @keyframes dashFlow {
+    to { stroke-dashoffset: -22; }
+  }
+
+  .edge-label-bg {
+    fill: #0f1219;
+    stroke: #2a3144;
+    stroke-width: 1px;
+    rx: 5;
+    ry: 5;
+    transition: opacity 0.18s ease;
+  }
+  .edge-label-text {
+    font-family: var(--font);
+    font-size: 10.5px;
+    font-weight: 600;
+    fill: #c7d0e2;
+    text-anchor: middle;
+    dominant-baseline: central;
+    transition: opacity 0.18s ease;
+  }
+  .edge-label-group {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.18s ease;
+  }
+  .edge-label-group.dimmed { opacity: 0; }
+  .edge-label-group.highlight { opacity: 1; }
+  .edge-label-group.highlight .edge-label-bg { stroke: #f8fafc; fill: #1d2333; }
+  .edge-label-group.highlight .edge-label-text { fill: #ffffff; }
+
+  /* Floating Top Toolbar */
+  .toolbar {
+    position: fixed;
+    top: 14px;
+    left: 16px;
+    right: 16px;
+    z-index: 100;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    pointer-events: none;
+    flex-wrap: wrap;
+  }
+
+  .toolbar-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 8px;
+    background: rgba(20, 24, 34, 0.88);
+    backdrop-filter: blur(12px);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    box-shadow: var(--shadow);
+    pointer-events: auto;
+  }
+
+  .brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 8px 0 6px;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: var(--text);
+  }
+  .brand-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+    background: linear-gradient(135deg, #818cf8, #06b6d4);
+    box-shadow: 0 0 12px rgba(99, 102, 241, 0.6);
+  }
+
+  .btn {
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-muted);
+    font-family: var(--font);
+    font-size: 12px;
+    font-weight: 500;
+    padding: 5px 10px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s, border-color 0.15s;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .btn:hover { background: #23293a; color: var(--text); }
+  .btn.active {
+    background: rgba(99, 102, 241, 0.2);
+    border-color: rgba(129, 140, 248, 0.55);
+    color: #e0e7ff;
+  }
+  .btn.toggle-on {
+    background: rgba(16, 185, 129, 0.16);
+    border-color: rgba(16, 185, 129, 0.45);
+    color: #a7f3d0;
+  }
+
+  .divider {
+    width: 1px;
+    height: 18px;
+    background: var(--border);
+    margin: 0 2px;
+  }
+
+  #search-input {
+    width: 155px;
+    background: #10131b;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text);
+    font-family: var(--font);
+    font-size: 12px;
+    padding: 5px 9px;
+    outline: none;
+    transition: border-color 0.15s, width 0.2s;
+  }
+  #search-input:focus {
+    border-color: #818cf8;
+    width: 195px;
+  }
+  #search-input::placeholder { color: var(--text-dim); }
+
+  /* Floating Legend & Controls Hint */
+  .legend {
+    position: fixed;
+    left: 16px;
+    bottom: 16px;
+    z-index: 90;
+    padding: 10px 14px;
+    background: rgba(20, 24, 34, 0.86);
+    backdrop-filter: blur(12px);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    box-shadow: var(--shadow);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 11.5px;
+    color: var(--text-muted);
+  }
+  .legend-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .legend-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 999px;
+  }
+  .legend-line {
+    width: 22px;
+    height: 0;
+    border-top: 2px solid #94a0b8;
+  }
+  .legend-line.dashed {
+    border-top: 2px dashed #f59e0b;
+  }
+
+  .hint-pill {
+    position: fixed;
+    right: 16px;
+    bottom: 16px;
+    z-index: 90;
+    padding: 7px 12px;
+    background: rgba(20, 24, 34, 0.82);
+    backdrop-filter: blur(12px);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    font-size: 11.5px;
+    color: var(--text-muted);
+  }
+
+  /* Hover / Pinned Detail Popover Card */
+  #popover {
+    position: fixed;
+    z-index: 200;
+    width: 424px;
+    max-width: calc(100vw - 24px);
+    max-height: calc(100vh - 96px);
+    overflow-y: auto;
+    background: rgba(19, 23, 34, 0.96);
+    backdrop-filter: blur(18px);
+    border: 1px solid #353e56;
+    border-radius: 14px;
+    box-shadow: var(--shadow-lg);
+    padding: 16px 18px;
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(6px) scale(0.985);
+    transition: opacity 0.14s ease, transform 0.14s ease;
+    user-select: text;
+  }
+
+  #popover.visible {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translateY(0) scale(1);
+  }
+
+  #popover::-webkit-scrollbar { width: 6px; }
+  #popover::-webkit-scrollbar-thumb { background: #333c54; border-radius: 999px; }
+
+  .pop-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 8px;
+  }
+
+  .pop-badges {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-bottom: 6px;
+  }
+
+  .pop-badge {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    padding: 2px 7px;
+    border-radius: 5px;
+    border: 1px solid;
+  }
+
+  .pop-title {
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+    color: #f8fafc;
+    line-height: 1.25;
+  }
+
+  .pop-close {
+    width: 24px;
+    height: 24px;
+    border-radius: 7px;
+    border: 1px solid var(--border);
+    background: #1b2030;
+    color: var(--text-muted);
+    font-size: 14px;
+    line-height: 1;
+    cursor: pointer;
+    flex-shrink: 0;
+    display: none;
+    align-items: center;
+    justify-content: center;
+  }
+  #popover.pinned .pop-close { display: inline-flex; }
+  .pop-close:hover { background: #293148; color: #fff; }
+
+  .pop-pin-note {
+    font-size: 10.5px;
+    color: var(--text-dim);
+    margin-bottom: 10px;
+  }
+
+  .pop-summary {
+    font-size: 13px;
+    line-height: 1.5;
+    color: #d7deec;
+    margin-bottom: 12px;
+  }
+
+  .pop-section-title {
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    margin: 10px 0 6px;
+  }
+
+  .pop-list {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    margin-bottom: 8px;
+  }
+
+  .pop-list li {
+    position: relative;
+    padding-left: 14px;
+    font-size: 12.5px;
+    line-height: 1.45;
+    color: #c2cbe0;
+  }
+  .pop-list li::before {
+    content: "";
+    position: absolute;
+    left: 2px;
+    top: 7px;
+    width: 5px;
+    height: 5px;
+    border-radius: 999px;
+    background: var(--pop-accent, #818cf8);
+  }
+
+  .pop-code {
+    background: #0c0f16;
+    border: 1px solid #262e42;
+    border-radius: 9px;
+    padding: 9px 11px;
+    font-family: var(--mono);
+    font-size: 10.8px;
+    line-height: 1.48;
+    color: #dbeafe;
+    overflow-x: auto;
+    white-space: pre;
+    margin: 8px 0 6px;
+    scrollbar-width: thin;
+    scrollbar-color: #333c54 transparent;
+  }
+  .pop-code::-webkit-scrollbar { height: 5px; }
+  .pop-code::-webkit-scrollbar-track { background: transparent; }
+  .pop-code::-webkit-scrollbar-thumb { background: #333c54; border-radius: 999px; }
+
+  .pop-source {
+    margin-top: 10px;
+    padding-top: 8px;
+    border-top: 1px solid #252c40;
+    font-size: 11px;
+    color: var(--text-dim);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .pop-links {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .pop-link-item {
+    font-size: 11.8px;
+    color: #cbd5e1;
+    background: #141926;
+    border: 1px solid #252d42;
+    border-radius: 7px;
+    padding: 5px 8px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .pop-link-dir {
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    color: #f59e0b;
+    flex-shrink: 0;
+  }
+
+  code.inline {
+    font-family: var(--mono);
+    font-size: 11.3px;
+    background: rgba(99, 102, 241, 0.14);
+    color: #c7d2fe;
+    padding: 1px 5px;
+    border-radius: 4px;
+  }
+</style>
+</head>
+<body>
+
+<!-- Floating Toolbar -->
+<div class="toolbar">
+  <div class="toolbar-group">
+    <span class="brand"><span class="brand-dot"></span>Capitalist 03 Mindmap</span>
+    <span class="divider"></span>
+    <button class="btn active" id="view-unified" data-view="unified">Unified Architecture</button>
+    <button class="btn" id="view-sketch" data-view="sketch">Sketch Fix Compare</button>
+  </div>
+
+  <div class="toolbar-group" id="filters-group">
+    <button class="btn active" data-filter="all">All</button>
+    <button class="btn" data-filter="built">Built in C++</button>
+    <button class="btn" data-filter="proposed">Proposed</button>
+    <button class="btn" data-filter="mindmap">From Mindmap</button>
+    <span class="divider"></span>
+    <button class="btn toggle-on" id="toggle-cross">Cross-Links</button>
+  </div>
+
+  <div class="toolbar-group">
+    <input id="search-input" type="text" placeholder="Search node… (e.g. Gov)" />
+    <span class="divider"></span>
+    <button class="btn" id="btn-expand" title="Expand all branches">Expand</button>
+    <button class="btn" id="btn-collapse" title="Collapse deep branches">Compact</button>
+    <span class="divider"></span>
+    <button class="btn" id="btn-zoom-out" title="Zoom out">−</button>
+    <button class="btn" id="btn-fit" title="Fit diagram to screen">Fit</button>
+    <button class="btn" id="btn-zoom-in" title="Zoom in">+</button>
+  </div>
+</div>
+
+<!-- Infinite Pan/Zoom Canvas -->
+<div id="viewport">
+  <div id="stage">
+    <svg id="edges-svg"></svg>
+    <div id="nodes-layer"></div>
+  </div>
+</div>
+
+<!-- Hover / Pinned Popover -->
+<div id="popover" role="dialog" aria-live="polite">
+  <div class="pop-header">
+    <div>
+      <div class="pop-badges" id="pop-badges"></div>
+      <div class="pop-title" id="pop-title"></div>
+    </div>
+    <button class="pop-close" id="pop-close" title="Close (Esc)">×</button>
+  </div>
+  <div class="pop-pin-note" id="pop-pin-note">Click node to pin this card</div>
+  <div class="pop-summary" id="pop-summary"></div>
+  <div id="pop-body"></div>
+  <div class="pop-source" id="pop-source"></div>
+</div>
+
+<!-- Legend -->
+<div class="legend">
+  <div class="legend-row">
+    <span class="legend-item"><span class="legend-dot" style="background:var(--c-built)"></span>Built in C++</span>
+    <span class="legend-item"><span class="legend-dot" style="background:var(--c-core)"></span>High-LOD Agentic</span>
+    <span class="legend-item"><span class="legend-dot" style="background:var(--c-pop)"></span>Low-LOD Statistical</span>
+    <span class="legend-item"><span class="legend-dot" style="background:var(--c-time)"></span>Tick &amp; Signals</span>
+    <span class="legend-item"><span class="legend-dot" style="background:var(--c-world)"></span>World / Economy</span>
+  </div>
+  <div class="legend-row">
+    <span class="legend-item"><span class="legend-line"></span>Hierarchy / owns</span>
+    <span class="legend-item"><span class="legend-line dashed"></span>Flow / reference / promotes</span>
+  </div>
+</div>
+
+<div class="hint-pill">Hover node to read · Click to pin · Drag to pan · Scroll to zoom · Esc to unpin</div>
+
+<script>
+(() => {
+  "use strict";
+
+  const STATUS_META = {
+    built:    { label: "Built in C++",   color: "#10b981" },
+    proposed: { label: "Proposed",       color: "#6366f1" },
+    mindmap:  { label: "From Mindmap",   color: "#ec4899" },
+    stat:     { label: "Statistical",    color: "#f59e0b" },
+    bug:      { label: "Old Sketch Gap", color: "#ef4444" },
+    fix:      { label: "Cleaned Model",  color: "#22c55e" }
+  };
+
+  // =========================================================================
+  // 1. UNIFIED ARCHITECTURE MINDMAP DATA
+  //    (Combines SimulationTypes.h + Old XMind Mindmap + Sketch Critique + Jamessimo Pops)
+  // =========================================================================
+  const UNIFIED_TREE = {
+    id: "root",
+    title: "Capitalist 03",
+    tag: "Core",
+    status: "proposed",
+    accent: "#818cf8",
+    summary: "Unified architecture combining your C++17 SoA simulation core, your old XMind mindmap, the jamessimo-style statistical population model, and the cleaned-up Entity/Company/Individual sketch.",
+    bullets: [
+      "Whiteboard uses OOP concepts; C++ runtime stays flat SoA keyed by EntityId { slot, generation }.",
+      "Every dollar is stored as exact int64_t cents with zero-drift double-entry accounting (sum Δcash = 0).",
+      "Two-tier agency: High-LOD individual Actors + Low-LOD statistical Population cohorts (with an optional 1M-agent SIMD/CUDA mid-tier)."
+    ],
+    source: "Unified Synthesis (C++ Repo + XMind + Sketch)",
+    right: [
+      {
+        id: "entity_store",
+        title: "EntityStore (Shared Ledger)",
+        tag: "C++",
+        status: "built",
+        accent: "#10b981",
+        summary: "The common parent of every legal/financial actor. Everyone who owns property, pays taxes, signs contracts, or holds cash has an EntityId and a balance_cents slot here.",
+        bullets: [
+          "Already implemented as a flat Structure-of-Arrays (SoA) table in SimulationTypes.h.",
+          "Both Individuals and Companies ALREADY share balances_cents — fixing the old sketch where only Actors->Person had balance.",
+          "Generational handles (slot + generation) prevent dangling references when entities deactivate."
+        ],
+        code: `struct EntityId { uint64_t slot; uint64_t generation; };
+
+struct EntityStore {
+  vector<string>     ids;
+  vector<EntityType> types;
+  vector<int64_t>    created_unix_times;
+  vector<int64_t>    balances_cents; // exact cents!
+  vector<uint8_t>    active;
+};`,
+        source: "Project/src/simulation/SimulationTypes.h:104-169",
+        children: [
+          {
+            id: "create_entity",
+            title: "Simulation::create_entity()",
+            tag: "C++",
+            status: "built",
+            accent: "#10b981",
+            summary: "Single centralized factory on Simulation. The old sketch repeated create_entity() on both Entity and Company — keeping it in one place guarantees consistent IDs, timestamps, and ledger setup.",
+            bullets: [
+              "Assigns slot, generation, public_id, created_unix_time, and initial balance_cents.",
+              "Also supports deactivate_entity() and O(1) resolve_entity_index()."
+            ],
+            code: `EntityId create_entity(
+  EntityType type,
+  const string& public_id,
+  int64_t created_unix_time,
+  int64_t balance_cents
+);`,
+            source: "Project/src/simulation/Simulation.h:24-34"
+          },
+          {
+            id: "ent_individual",
+            title: "Individual (Top 1% Actor)",
+            tag: "Agentic",
+            status: "built",
+            accent: "#6366f1",
+            summary: "Named high-LOD people with personal wallets, schedules, relationships, and bounded knowledge. Includes both AI elites and the playable character.",
+            bullets: [
+              "Already exists as EntityType::Individual in C++.",
+              "Your old mindmap specifies: 'Top 1% — AI / Playable', modeled as social units (husbands/wives/heirs/divorcees), luxury consumers, and shareholders/voters.",
+              "Personal balance stays strictly separate from any Company balance they manage.",
+              "Default player is an in-world Individual (not a sky-god); Superman Mode is the optional sandbox override."
+            ],
+            source: "XMind + SimulationTypes.h + TODO_IDEAS.txt"
+          },
+          {
+            id: "ent_company",
+            title: "Company",
+            tag: "Agentic",
+            status: "built",
+            accent: "#6366f1",
+            summary: "Corporate legal entities with their own corporate balance sheet, property, employees, contracts, and shareholders.",
+            bullets: [
+              "Already exists as EntityType::Company in C++.",
+              "From your mindmap: has property, has shareholders, can partner with other companies, can hire/fire.",
+              "Its owners can be Individuals, OTHER Companies (holding chains!), or Government."
+            ],
+            source: "XMind + SimulationTypes.h + Sketch"
+          },
+          {
+            id: "ent_gov",
+            title: "Government",
+            tag: "Add Enum",
+            status: "mindmap",
+            accent: "#ec4899",
+            summary: "Key catch from your old mindmap! Currently EntityType only has Individual and Company — adding EntityType::Government lets taxes, fines, bonds, public contracts, and state payroll run on the exact same double-entry ledger.",
+            bullets: [
+              "Taxes: Corporate, Top 1%, Top 10% (key managers/engineers), Population taxes.",
+              "Debt/budget & macro social functions: Healthcare, Education, Infrastructure, Social security.",
+              "Legal functions & employment of people/companies.",
+              "Officials: represented as both Individuals and Collectives."
+            ],
+            code: `enum class EntityType {
+  Individual,
+  Company,
+  Government // <-- add from XMind!
+};`,
+            source: "XMind Mindmap (Entities -> Government)"
+          }
+        ]
+      },
+      {
+        id: "relations",
+        title: "Relations & Ledger Stores",
+        tag: "SoA",
+        status: "proposed",
+        accent: "#8b5cf6",
+        summary: "Instead of stuffing arrays like owners: Entity[] or executives: Actors directly inside Company, follow the existing BankStore pattern: separate SoA tables referencing EntityId.",
+        bullets: [
+          "Prevents circular class dependencies.",
+          "Makes holding-company graphs, share splits, dividends, and executive delegation trivial to query.",
+          "Keeps hot balance/cash arrays cache-friendly."
+        ],
+        source: "Pattern from BankStore in SimulationTypes.h:206",
+        children: [
+          {
+            id: "ownership_edge",
+            title: "OwnershipEdge",
+            tag: "Proposed",
+            status: "proposed",
+            accent: "#8b5cf6",
+            summary: "Clean relational table replacing owners: Entity[]. Represents equity ownership by any Entity — person, holding company, or government — with exact integer share weights.",
+            bullets: [
+              "Supports arbitrary holding-company pyramids (Company A owns Company B owns Company C).",
+              "Share weights feed directly into your existing 128-bit overflow-safe weighted TransactionOrder legs for dividends."
+            ],
+            code: `struct OwnershipEdge {
+  EntityId company_id;
+  EntityId owner_entity_id; // Individual | Company | Gov
+  uint64_t shares_or_weight;
+};`,
+            source: "Sketch cleanup (owners: Entity[])"
+          },
+          {
+            id: "exec_role",
+            title: "ExecutiveRole",
+            tag: "Proposed",
+            status: "proposed",
+            accent: "#8b5cf6",
+            summary: "Links a Company to the Individual(s) authorized to make decisions and sign orders on its behalf — without mixing their personal wallets.",
+            bullets: [
+              "Replaces the sketch's ambiguous executives: Actors arrow.",
+              "Implements your mindmap's TIME delegation mechanic: hiring managers absorbs administrative burden as your empire scales."
+            ],
+            code: `struct ExecutiveRole {
+  EntityId company_id;
+  EntityId person_id;   // EntityType::Individual
+  uint32_t authority_mask;
+};`,
+            source: "Sketch cleanup + XMind TIME/Delegation"
+          },
+          {
+            id: "bank_store",
+            title: "BankStore & DepositStore",
+            tag: "C++",
+            status: "built",
+            accent: "#10b981",
+            summary: "Already built proof of the exact relational-table pattern! Banks are Entities referenced by EntityId; Deposits store depositor_entity, holder_entity, principal_cents, interest_rate_bp, and maturity.",
+            bullets: [
+              "Daily compound/simple deposit interest math lives in Bank.h / Bank.cpp.",
+              "Pre-1970 campaign dates use negative Unix timestamps — check maturity > created, never > 0."
+            ],
+            source: "Project/src/simulation/Bank.h & SimulationTypes.h:206-242"
+          },
+          {
+            id: "tx_store",
+            title: "TransactionOrder",
+            tag: "C++",
+            status: "built",
+            accent: "#10b981",
+            summary: "Multi-leg weighted money transfers (from[] → to[]) with Pending / Executed / Cancelled states, scheduled for a specific Unix execution date.",
+            bullets: [
+              "NEW_FOR_REVIEW DailySimulationEngine.h executes these with 128-bit overflow-safe _umul128/_udiv128 math.",
+              "Order-independent execution with deterministic remainder assignment (0 cents drift)."
+            ],
+            source: "SimulationTypes.h:279-322 & DailySimulationEngine.h"
+          }
+        ]
+      },
+      {
+        id: "scheduler",
+        title: "Daily Tick / Scheduler",
+        tag: "6 Steps",
+        status: "mindmap",
+        accent: "#06b6d4",
+        summary: "Your old XMind mindmap defines an exact 6-step deterministic daily loop — and it naturally eliminates infinite recursion in messaging/signals by queueing Day N actions for Day N+1 execution!",
+        bullets: [
+          "Separates simulation execution (steps 1–4), AI decision queueing (step 5), and player input (step 6).",
+          "Macro cycles roll up: Daily → Weekly → Monthly → Quarterly → Seasonal → Yearly → 10/20/50/100 year cycles."
+        ],
+        source: "XMind Mindmap (Time/scheduler box)",
+        children: [
+          {
+            id: "tick_1",
+            title: "1. Update Current Date",
+            status: "built",
+            accent: "#06b6d4",
+            summary: "Advances CalendarDate (proleptic Gregorian / Hunix planetary calendar) by one day.",
+            source: "Calendar.h + XMind Step 1"
+          },
+          {
+            id: "tick_2",
+            title: "2. Execute Yesterday's Orders",
+            status: "built",
+            accent: "#06b6d4",
+            summary: "Settles all Pending TransactionOrders and queued executive actions scheduled from the previous day.",
+            bullets: [
+              "Because actions queued on Day N run on Day N+1, Entities can never trigger infinite call-stack recursion when reacting to each other."
+            ],
+            source: "XMind Step 2 + DailySimulationEngine.h"
+          },
+          {
+            id: "tick_3",
+            title: "3. Balances, Interest & Solvency",
+            status: "built",
+            accent: "#06b6d4",
+            summary: "Accrues daily bank deposit interest, fees, and runs the 1-Day Solvency Gate (warning on Day 1, mandatory bankruptcy on Day 2 if unresolved).",
+            source: "XMind Step 3 + DailySimulationEngine.h"
+          },
+          {
+            id: "tick_4",
+            title: "4. Hidden Market Update",
+            status: "mindmap",
+            accent: "#06b6d4",
+            summary: "Updates true underlying supply, demand, and clearing prices. Entities do NOT immediately see everything — effects appear a few days later as they observe/report them!",
+            bullets: [
+              "Pairs directly with your Three Layers of Reality (Measured vs. Reported vs. Political)."
+            ],
+            source: "XMind Step 4"
+          },
+          {
+            id: "tick_5",
+            title: "5. AI Orders & SignalQueue",
+            tag: "Queue",
+            status: "proposed",
+            accent: "#06b6d4",
+            summary: "Replaces the sketch's tangled communicate(Actors[]): in_out_signals box with a clean two-step queue: Actor.send(target, signal) → processed by handle(signal) into queued Day N+1 Actions.",
+            bullets: [
+              "Pricing, manufacturing/retail volume, asset buy/sell listings.",
+              "Construction, loans, partnerships, lawsuits, fines, commercial offers.",
+              "Sending and answering messages between Entities."
+            ],
+            code: `struct Signal {
+  EntityId   sender;
+  EntityId   target;
+  SignalKind kind; // Offer, Demand, Lawsuit, Order…
+  int64_t    deliver_unix_time;
+};`,
+            source: "Sketch cleanup + XMind Step 5"
+          },
+          {
+            id: "tick_6",
+            title: "6. Player Input & UI Alerts",
+            status: "mindmap",
+            accent: "#06b6d4",
+            summary: "Presents updated date, balances, importance-ranked notifications, and editable personal daily plans (e.g. see disaster news today → decide to fly out today, arrive tomorrow morning).",
+            bullets: [
+              "Urgent: 'You will go bankrupt tomorrow if you don't take action'.",
+              "Major project completed, lawsuits/fines/taxes, partnership/loan/commercial offers.",
+              "Major market shifts, news summary, near-future predictions."
+            ],
+            source: "XMind Step 6 (UI side)"
+          }
+        ]
+      },
+      {
+        id: "time_delegation",
+        title: "TIME & Delegation",
+        tag: "Mechanic",
+        status: "mindmap",
+        accent: "#06b6d4",
+        summary: "Everything takes time. An Individual's time has an opportunity cost — determining how much they'll pay for fast transport, and when scale forces them to hire managers and assistants.",
+        bullets: [
+          "Personal time budget governs how many orders/meetings/trips one person can handle per day.",
+          "Directly motivates the ExecutiveRole delegation system inside Companies."
+        ],
+        source: "XMind Mindmap (TIME branch)"
+      }
+    ],
+    left: [
+      {
+        id: "population",
+        title: "Population (PopCohortStore)",
+        tag: "Statistical",
+        status: "stat",
+        accent: "#f59e0b",
+        summary: "The jamessimo-style aggregate / stock-and-flow layer. Sibling to Entities — NOT a People: Person[] list! Groups millions of non-spotlight citizens into demographic cohort buckets.",
+        bullets: [
+          "Updated via aggregate counts, wage/tax flows, consumption rates, and probabilities.",
+          "Each cohort bucket holds exact int64_t total_cash_cents (or its own pooled EntityId wallet) so zero cents are ever lost.",
+          "Only promoted Individuals become full high-LOD EntityStore records."
+        ],
+        code: `struct PopCohort {
+  RegionId region;
+  PopTier  tier; // Top9 | Mid40 | Bot50
+  uint64_t headcount;
+  int64_t  total_cash_cents;
+  float    education;
+  float    satisfaction;
+};`,
+        source: "Jamessimo approach + XMind Population branch",
+        children: [
+          {
+            id: "pop_top9",
+            title: "Top 9% (Remaining Top 10%)",
+            tag: "Avoid 2x!",
+            status: "stat",
+            accent: "#f59e0b",
+            summary: "High-earning, educated workers crucial for both Companies and Governments (engineers, programmers, researchers, managers).",
+            bullets: [
+              "IMPORTANT: Because the Top 1% are modeled individually in EntityStore, keep this statistical bucket as the REMAINING 9% so you never double-count people or wealth!",
+              "When someone is promoted out of this cohort → headcount -= 1 and transfer exact cash cents."
+            ],
+            source: "XMind (Top 10%) + Conservation rule"
+          },
+          {
+            id: "pop_mid40",
+            title: "Middle Class (Upper 40%)",
+            status: "stat",
+            accent: "#f59e0b",
+            summary: "Fixed population share whose changing average wealth, consumption, and health reflect general human development.",
+            source: "XMind Mindmap (Population)"
+          },
+          {
+            id: "pop_bot50",
+            title: "The Public (Bottom 50%)",
+            status: "stat",
+            accent: "#f59e0b",
+            summary: "Mass labor pool and core consumer demand base — sensitive to wages, food/housing costs, taxes, and social security.",
+            source: "XMind Mindmap (Population)"
+          },
+          {
+            id: "pop_mid_lod",
+            title: "Mid-LOD Option: EconomySoA",
+            tag: "RTX 4060",
+            status: "built",
+            accent: "#f59e0b",
+            summary: "Optional GPU/SIMD middle tier already benchmarked in your repo! Evaluates 1,048,576 utility-maximizing agents completely inside the RTX 4060's 32 MB L2 cache.",
+            bullets: [
+              "Stone-Geary reservation prices: 16.88 us for 1M agents (67.7x faster than 1-thread AVX2).",
+              "Fused Shapley-Shubik market clearing: 45.04 us for 1M agents.",
+              "Full GPU-resident economy tick: 1.32–1.44 ms."
+            ],
+            source: "NEW_FOR_REVIEW_2026_10_24/05_Mini_Economy_Math_SoA_And_SIMD/"
+          }
+        ]
+      },
+      {
+        id: "resources_world",
+        title: "Resources & Planetary Scale",
+        tag: "World",
+        status: "mindmap",
+        accent: "#ec4899",
+        summary: "The physical world supplying raw inputs, labor pools, and spatial parcels from planetary orbits down to 10m city lots.",
+        source: "XMind Mindmap + Project/src/",
+        children: [
+          {
+            id: "res_human",
+            title: "Human Resources",
+            status: "mindmap",
+            accent: "#ec4899",
+            summary: "Splits labor supply into General population vs. High-skill workers (directly fed by Education spending & Population cohorts).",
+            source: "XMind Mindmap"
+          },
+          {
+            id: "res_land",
+            title: "Land Resources",
+            status: "mindmap",
+            accent: "#ec4899",
+            summary: "Arable land, mining land, livable land, uninhabited land, plus natural resources (water, coal, timber, etc.).",
+            source: "XMind Mindmap"
+          },
+          {
+            id: "planet_scale",
+            title: "Globe → Region → City → 10m",
+            tag: "C++",
+            status: "built",
+            accent: "#10b981",
+            summary: "Hierarchical icosphere terrain pipeline already running in Godot 4 + C++17 GDExtension.",
+            bullets: [
+              "Planet Globe (SpaceEngine .sc catalog + sea-level lock).",
+              "L2 Region Triangle (100 km side, 1000-subdiv terrain mesh).",
+              "City Grid (3 inner 10×10 km + 7 edge 5×5 km = 10 slots).",
+              "City parcels: 10 m × 10 m pickable grid with 100 m blocks."
+            ],
+            source: "Project/src/globe/, Region/, City/"
+          }
+        ]
+      },
+      {
+        id: "markets_prod",
+        title: "Markets, Production & Transport",
+        tag: "Economy",
+        status: "mindmap",
+        accent: "#ec4899",
+        summary: "Answers the classic economic triad from your mindmap: What to produce, How to produce, Who to produce for.",
+        source: "XMind Mindmap (Overall theory)",
+        children: [
+          {
+            id: "markets",
+            title: "Markets & Eras",
+            status: "mindmap",
+            accent: "#ec4899",
+            summary: "Spans through time (from pre-industrial revolution to space age) across procedural worlds.",
+            source: "XMind Mindmap"
+          },
+          {
+            id: "production",
+            title: "Production & Supply Chains",
+            status: "mindmap",
+            accent: "#ec4899",
+            summary: "Multi-stage supply chains with product Rating Components: Quality, Branding, and Price.",
+            source: "XMind Mindmap"
+          },
+          {
+            id: "transport",
+            title: "Transport & Efficiency",
+            status: "mindmap",
+            accent: "#ec4899",
+            summary: "Connects Land Resources, Supply Chains, and TIME constraints — speed costs money; better infrastructure raises global efficiency.",
+            source: "XMind Mindmap"
+          }
+        ]
+      },
+      {
+        id: "securities",
+        title: "Financial Securities",
+        tag: "Finance",
+        status: "mindmap",
+        accent: "#ec4899",
+        summary: "Tradeable capital-market instruments layered on top of EntityStore, OwnershipEdge, and TransactionOrder.",
+        children: [
+          {
+            id: "sec_equity_debt",
+            title: "Stocks & Bonds",
+            status: "mindmap",
+            accent: "#ec4899",
+            summary: "Corporate equity (shares via OwnershipEdge) and sovereign/corporate debt instruments.",
+            source: "XMind Mindmap"
+          },
+          {
+            id: "sec_loans",
+            title: "Loans & Resold Packages",
+            status: "mindmap",
+            accent: "#ec4899",
+            summary: "Bank/private loans that can be bundled and resold as security packages.",
+            source: "XMind Mindmap"
+          },
+          {
+            id: "sec_deriv",
+            title: "Derivatives (Futures, Options)",
+            status: "mindmap",
+            accent: "#ec4899",
+            summary: "Higher-order contracts tied to future commodity or equity prices, settled via scheduled TransactionOrders.",
+            source: "XMind Mindmap"
+          }
+        ]
+      },
+      {
+        id: "ui_reality",
+        title: "UI, Epistemics & Roadmap",
+        tag: "Design",
+        status: "built",
+        accent: "#ec4899",
+        summary: "Tables, balance sheets, maps, and audits are the primary interface — with strict separation between legal in-universe info and dev omniscience.",
+        children: [
+          {
+            id: "three_layers",
+            title: "3 Layers of Reality",
+            status: "mindmap",
+            accent: "#ec4899",
+            summary: "1) Measured/Physical reality (actual cash & stock). 2) Reported/Accounting reality (balance sheets — lag/falsifiable!). 3) Political/Perceived reality (credit, trust, suspicion).",
+            source: "Game Design.txt + AGENT_ORIENTATION.md"
+          },
+          {
+            id: "godseye",
+            title: "GODSEYE & Superman Mode",
+            status: "proposed",
+            accent: "#ec4899",
+            summary: "Toggleable dev omniscience (GODSEYE) clearly badged vs. legal observable data, paired with optional sandbox godlike agency (Superman Mode).",
+            source: "Project/TODO_IDEAS.txt:96-133"
+          },
+          {
+            id: "ui_formatting",
+            title: "Tables, $ Cents & Dates",
+            tag: "C++ / GD",
+            status: "built",
+            accent: "#10b981",
+            summary: "Schema-driven C++ TableData exposed to Godot UI. Money displays as $12.34, accepts dot/comma decimals and arithmetic, stores exact int64_t cents. Dates show as dd/mm/yyyy.",
+            source: "TableData.h + MoneyAndDateSystem.h"
+          },
+          {
+            id: "roadmap",
+            title: "MVP Core Loop Roadmap",
+            status: "mindmap",
+            accent: "#ec4899",
+            summary: "Initial state → daily time/scheduler → player balance account & assets sheet → basic trading (buy/sell a couple of goods) → save/reload snapshot.",
+            source: "XMind Mindmap (ROADMAP)"
+          }
+        ]
+      }
+    ]
+  };
+
+  // Cross-links (dashed semantic relationships)
+  const UNIFIED_CROSS_LINKS = [
+    { from: "population",   to: "ent_individual",  label: "Promote / Demote (conserve heads + ¢)", color: "#f59e0b" },
+    { from: "ownership_edge", to: "entity_store",  label: "Owner = any Entity",                    color: "#8b5cf6" },
+    { from: "exec_role",    to: "ent_individual",  label: "Exec = Individual",                     color: "#8b5cf6" },
+    { from: "exec_role",    to: "time_delegation", label: "Delegates TIME burden",                 color: "#06b6d4" },
+    { from: "tick_5",       to: "tick_2",          label: "Queued Day N → Runs N+1",               color: "#06b6d4" },
+    { from: "pop_mid_lod",  to: "tick_4",          label: "Fast price discovery",                  color: "#f59e0b" },
+    { from: "ent_gov",      to: "population",      label: "Taxes, education & welfare",            color: "#ec4899" }
+  ];
+
+  // =========================================================================
+  // 2. SKETCH FIX COMPARISON VIEW (Old Sketch vs Cleaned Model side-by-side)
+  // =========================================================================
+  const SKETCH_TREE = {
+    id: "cmp_root",
+    title: "Sketch Review",
+    tag: "Before → After",
+    status: "proposed",
+    accent: "#818cf8",
+    summary: "Interactive side-by-side of the issues in the original whiteboard sketch (left, red) and how each one cleanly resolves in the real capitalist-03 design (right, green).",
+    source: "Critique of uploaded whiteboard sketch",
+    left: [
+      {
+        id: "old_arrows",
+        title: "Mixed Arrow Meaning",
+        tag: "Issue 1",
+        status: "bug",
+        accent: "#ef4444",
+        summary: "Same solid arrow meant BOTH 'inherits from (is-a)' and 'contains/references (has-a)' — making the graph look circular.",
+        bullets: [
+          "Person → Entity and Company → Entity meant inheritance.",
+          "Company.executives → Actors and People → Person meant ownership/reference."
+        ],
+        source: "Original sketch"
+      },
+      {
+        id: "old_actors",
+        title: "Actors → Person (Backwards)",
+        tag: "Issue 2",
+        status: "bug",
+        accent: "#ef4444",
+        summary: "Arrow pointed Actors → Person, reading as 'an Actor is a subclass of Person' — leaving Company with no balance or signals.",
+        bullets: [
+          "Plural class name 'Actors' yet single balance & in_out_signals().",
+          "Companies also need cash balances, contracts, and signals.",
+          "Personal vs. corporate wallets must never be mixed."
+        ],
+        source: "Original sketch"
+      },
+      {
+        id: "old_people",
+        title: "People: Person[]",
+        tag: "Issue 3",
+        status: "bug",
+        accent: "#ef4444",
+        summary: "Storing every citizen as an individual Person[] object defeats the goal of statistical/aggregate populations.",
+        bullets: [
+          "High-LOD individual objects don't scale cleanly to millions of citizens.",
+          "Also duplicated World/EntityStore already holding Individuals."
+        ],
+        source: "Original sketch"
+      },
+      {
+        id: "old_signals",
+        title: "in_out_signals() Recursion Risk",
+        tag: "Issue 4",
+        status: "bug",
+        accent: "#ef4444",
+        summary: "communicate(Actors[]): in_out_signals mixed sending and handling into one synchronous call box.",
+        bullets: [
+          "If Actor A triggers Actor B which triggers Actor A in the same tick, you get infinite recursion / stack overflow.",
+          "Hard to keep deterministic order-independent execution."
+        ],
+        source: "Original sketch"
+      },
+      {
+        id: "old_factory",
+        title: "Duplicated create_entity()",
+        tag: "Issue 5",
+        status: "bug",
+        accent: "#ef4444",
+        summary: "create_entity() was drawn on BOTH Entity and Company instead of a single factory/Simulation service.",
+        source: "Original sketch"
+      }
+    ],
+    right: [
+      {
+        id: "new_arrows",
+        title: "Distinct Edges + SoA Tables",
+        tag: "Fix 1",
+        status: "fix",
+        accent: "#22c55e",
+        summary: "Solid lines show structural hierarchy / ownership; dashed arrows show flows, cross-references, and promotions. In C++, flat SoA tables reference EntityId.",
+        bullets: [
+          "No circular inheritance.",
+          "Matches the existing BankStore pattern in SimulationTypes.h."
+        ],
+        source: "Cleaned model"
+      },
+      {
+        id: "new_entity_wallet",
+        title: "EntityStore Owns balances_cents",
+        tag: "Fix 2",
+        status: "fix",
+        accent: "#22c55e",
+        summary: "EntityStore sits at the base with EntityId, EntityType (Individual | Company | Government), and exact int64_t balances_cents.",
+        bullets: [
+          "Every Individual, Company, and Government gets its own isolated wallet.",
+          "Already built in SimulationTypes.h!"
+        ],
+        source: "SimulationTypes.h:143-169"
+      },
+      {
+        id: "new_pop_cohort",
+        title: "PopCohortStore (Statistical)",
+        tag: "Fix 3",
+        status: "fix",
+        accent: "#22c55e",
+        summary: "Jamessimo-style aggregate cohorts (Top 9%, Middle 40%, Bottom 50%) storing headcount + pooled int64_t total_cash_cents.",
+        bullets: [
+          "Zero double-counting with individually modeled Top 1%.",
+          "Promote/Demote moves exact headcount & exact cents between layers."
+        ],
+        source: "XMind + Jamessimo model"
+      },
+      {
+        id: "new_signal_queue",
+        title: "Queued Signal Bus (Day N → N+1)",
+        tag: "Fix 4",
+        status: "fix",
+        accent: "#22c55e",
+        summary: "Decoupled two-phase messaging: Step 5 pushes Signals/Orders into a queue; Step 2 of the NEXT day executes them deterministically.",
+        bullets: [
+          "Zero recursion.",
+          "Natural modeling of information lag & travel/delivery time."
+        ],
+        source: "XMind Time/scheduler"
+      },
+      {
+        id: "new_factory",
+        title: "Single Simulation::create_entity()",
+        tag: "Fix 5",
+        status: "fix",
+        accent: "#22c55e",
+        summary: "One centralized factory on Simulation assigns slot, generation, public_id, created_unix_time, and initial cents.",
+        bullets: [
+          "Already implemented in Simulation.h:24-27!"
+        ],
+        source: "Simulation.h:24-27"
+      }
+    ]
+  };
+
+  const SKETCH_CROSS_LINKS = [
+    { from: "old_arrows",  to: "new_arrows",        label: "Separate semantics", color: "#22c55e" },
+    { from: "old_actors",  to: "new_entity_wallet", label: "Shared base wallet", color: "#22c55e" },
+    { from: "old_people",  to: "new_pop_cohort",    label: "Cohort buckets",     color: "#22c55e" },
+    { from: "old_signals", to: "new_signal_queue",  label: "Queue per tick",     color: "#22c55e" },
+    { from: "old_factory", to: "new_factory",       label: "Single factory",     color: "#22c55e" }
+  ];
+
+  // =========================================================================
+  // 3. STATE & DOM
+  // =========================================================================
+  const viewport = document.getElementById("viewport");
+  const stage = document.getElementById("stage");
+  const svg = document.getElementById("edges-svg");
+  const nodesLayer = document.getElementById("nodes-layer");
+  const popover = document.getElementById("popover");
+  const popBadges = document.getElementById("pop-badges");
+  const popTitle = document.getElementById("pop-title");
+  const popPinNote = document.getElementById("pop-pin-note");
+  const popSummary = document.getElementById("pop-summary");
+  const popBody = document.getElementById("pop-body");
+  const popSource = document.getElementById("pop-source");
+  const popClose = document.getElementById("pop-close");
+  const searchInput = document.getElementById("search-input");
+
+  let currentView = "unified";
+  let activeFilter = "all";
+  let showCrossLinks = true;
+  let collapsed = new Set();
+
+  let cam = { x: 0, y: 0, scale: 1 };
+  let isPanning = false;
+  let panStart = { x: 0, y: 0, cx: 0, cy: 0 };
+
+  let nodeMap = new Map();        // id -> node data
+  let nodeElements = new Map();   // id -> DOM element
+  let nodePos = new Map();        // id -> { x, y, w, h, side, level, parentId }
+  let treeEdges = [];             // [{ from, to, color, side }]
+  let activeCrossLinks = [];      // [{ from, to, label, color, groupEl, pathEl }]
+  let hoveredId = null;
+  let pinnedId = null;
+  let hoverHideTimer = null;
+
+  function currentData() {
+    if (currentView === "sketch") {
+      return { tree: SKETCH_TREE, cross: SKETCH_CROSS_LINKS };
+    }
+    return { tree: UNIFIED_TREE, cross: UNIFIED_CROSS_LINKS };
+  }
+
+  // =========================================================================
+  // 4. TREE MEASUREMENT & XMIND RECURSIVE LAYOUT
+  // =========================================================================
+  function getVisibleChildren(node) {
+    if (collapsed.has(node.id)) return [];
+    return node.children || [];
+  }
+
+  function createNodeEl(node, level) {
+    const el = document.createElement("div");
+    el.className = `node level-${Math.min(level, 3)}`;
+    el.dataset.id = node.id;
+    const statusInfo = STATUS_META[node.status] || STATUS_META.proposed;
+    const accent = node.accent || statusInfo.color;
+    el.style.setProperty("--accent", accent);
+    el.style.setProperty("--dot-color", statusInfo.color);
+
+    if (level > 0) {
+      const dot = document.createElement("span");
+      dot.className = "dot";
+      el.appendChild(dot);
+    }
+
+    const title = document.createElement("span");
+    title.textContent = node.title;
+    el.appendChild(title);
+
+    if (node.tag) {
+      const tag = document.createElement("span");
+      tag.className = "tag";
+      tag.textContent = node.tag;
+      el.appendChild(tag);
+    }
+
+    if (node.children && node.children.length > 0) {
+      const btn = document.createElement("span");
+      btn.className = "collapse-btn";
+      btn.textContent = collapsed.has(node.id) ? "+" : "−";
+      btn.title = collapsed.has(node.id) ? "Expand branch" : "Collapse branch";
+      btn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        if (collapsed.has(node.id)) collapsed.delete(node.id);
+        else collapsed.add(node.id);
+        render(false);
+      });
+      el.appendChild(btn);
+    }
+
+    el.addEventListener("mouseenter", () => {
+      clearTimeout(hoverHideTimer);
+      hoveredId = node.id;
+      applyHighlight(pinnedId || hoveredId);
+      if (!pinnedId) showPopover(node.id, false);
+    });
+
+    el.addEventListener("mouseleave", () => {
+      hoverHideTimer = setTimeout(() => {
+        if (hoveredId === node.id) hoveredId = null;
+        if (!pinnedId) {
+          applyHighlight(hoveredId);
+          if (!hoveredId) hidePopover();
+        }
+      }, 90);
+    });
+
+    el.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      if (pinnedId === node.id) {
+        pinnedId = null;
+        el.classList.remove("pinned");
+        hidePopover();
+        applyHighlight(hoveredId);
+      } else {
+        if (pinnedId && nodeElements.has(pinnedId)) {
+          nodeElements.get(pinnedId).classList.remove("pinned");
+        }
+        pinnedId = node.id;
+        el.classList.add("pinned");
+        applyHighlight(pinnedId);
+        showPopover(pinnedId, true);
+      }
+    });
+
+    return el;
+  }
+
+  function render(shouldFit = true) {
+    const { tree, cross } = currentData();
+    nodeMap.clear();
+    nodeElements.clear();
+    nodePos.clear();
+    treeEdges = [];
+    activeCrossLinks = [];
+    nodesLayer.innerHTML = "";
+    svg.innerHTML = "";
+
+    // SVG Arrowhead markers
+    const defs = document.createElementNS("http://www.w3.org/2000/svg", "defs");
+    const uniqueColors = new Set(cross.map(l => l.color));
+    uniqueColors.forEach(col => {
+      const m = document.createElementNS("http://www.w3.org/2000/svg", "marker");
+      m.setAttribute("id", `arrow-${col.replace("#", "")}`);
+      m.setAttribute("viewBox", "0 0 10 10");
+      m.setAttribute("refX", "9");
+      m.setAttribute("refY", "5");
+      m.setAttribute("markerWidth", "6.5");
+      m.setAttribute("markerHeight", "6.5");
+      m.setAttribute("orient", "auto-start-reverse");
+      const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      p.setAttribute("d", "M 0 1 L 10 5 L 0 9 z");
+      p.setAttribute("fill", col);
+      m.appendChild(p);
+      defs.appendChild(m);
+    });
+    svg.appendChild(defs);
+
+    // Build & measure DOM nodes off-screen at (0,0)
+    function registerNodes(node, level) {
+      nodeMap.set(node.id, node);
+      const el = createNodeEl(node, level);
+      nodesLayer.appendChild(el);
+      nodeElements.set(node.id, el);
+      const kids = level === 0 ? [...(node.left || []), ...(node.right || [])] : getVisibleChildren(node);
+      kids.forEach(k => registerNodes(k, level + 1));
+    }
+    registerNodes(tree, 0);
+
+    // Measure natural widths/heights (scale-independent)
+    const dims = new Map();
+    nodeElements.forEach((el, id) => {
+      dims.set(id, { w: el.offsetWidth, h: el.offsetHeight });
+    });
+
+    const GAP_Y = currentView === "sketch" ? 28 : 16;
+    const BRANCH_GAP_Y = currentView === "sketch" ? 36 : 34;
+    const GAP_X_ROOT = currentView === "sketch" ? 130 : 88;
+    const GAP_X = 64;
+
+    function measureSubtree(node) {
+      const d = dims.get(node.id);
+      const kids = getVisibleChildren(node);
+      if (kids.length === 0) return d.h;
+      let total = 0;
+      kids.forEach((k, i) => {
+        total += measureSubtree(k) + (i > 0 ? GAP_Y : 0);
+      });
+      return Math.max(d.h, total);
+    }
+
+    function placeSubtree(node, edgeX, centerY, side, level, parentId, inheritedAccent) {
+      const d = dims.get(node.id);
+      const cx = side === 1 ? edgeX + d.w / 2 : edgeX - d.w / 2;
+      const accent = node.accent || inheritedAccent || "#818cf8";
+      nodePos.set(node.id, { x: cx, y: centerY, w: d.w, h: d.h, side, level, parentId, accent });
+
+      if (parentId) {
+        treeEdges.push({ from: parentId, to: node.id, color: accent, side });
+      }
+
+      const kids = getVisibleChildren(node);
+      if (kids.length === 0) return;
+
+      const heights = kids.map(measureSubtree);
+      const totalH = heights.reduce((a, b) => a + b, 0) + GAP_Y * (kids.length - 1);
+      let cursorY = centerY - totalH / 2;
+      const nextEdgeX = side === 1 ? cx + d.w / 2 + GAP_X : cx - d.w / 2 - GAP_X;
+
+      kids.forEach((k, i) => {
+        const ky = cursorY + heights[i] / 2;
+        placeSubtree(k, nextEdgeX, ky, side, level + 1, node.id, accent);
+        cursorY += heights[i] + GAP_Y;
+      });
+    }
+
+    // Place root at (0,0)
+    const rootDim = dims.get(tree.id);
+    nodePos.set(tree.id, { x: 0, y: 0, w: rootDim.w, h: rootDim.h, side: 0, level: 0, parentId: null, accent: tree.accent });
+
+    // Place right & left sides
+    const sides = [
+      { list: tree.right || [], side: 1 },
+      { list: tree.left || [],  side: -1 }
+    ];
+    sides.forEach(({ list, side }) => {
+      if (list.length === 0) return;
+      const heights = list.map(measureSubtree);
+      const totalH = heights.reduce((a, b) => a + b, 0) + BRANCH_GAP_Y * (list.length - 1);
+      let cursorY = -totalH / 2;
+      const startEdgeX = side === 1 ? rootDim.w / 2 + GAP_X_ROOT : -rootDim.w / 2 - GAP_X_ROOT;
+      list.forEach((branch, i) => {
+        const by = cursorY + heights[i] / 2;
+        placeSubtree(branch, startEdgeX, by, side, 1, tree.id, branch.accent);
+        cursorY += heights[i] + BRANCH_GAP_Y;
+      });
+    });
+
+    // Apply DOM positions
+    nodePos.forEach((p, id) => {
+      const el = nodeElements.get(id);
+      if (el) {
+        el.style.left = `${p.x}px`;
+        el.style.top = `${p.y}px`;
+      }
+    });
+
+    // Banners for Sketch Comparison mode
+    if (currentView === "sketch") {
+      const leftBanner = document.createElement("div");
+      leftBanner.className = "group-banner";
+      leftBanner.textContent = "Original Whiteboard Sketch (Issues)";
+      leftBanner.style.color = "#fca5a5";
+      leftBanner.style.borderColor = "rgba(239,68,68,0.45)";
+      leftBanner.style.background = "rgba(239,68,68,0.12)";
+      const lp = nodePos.get("old_arrows");
+      if (lp) {
+        leftBanner.style.left = `${lp.x}px`;
+        leftBanner.style.top = `${lp.y - 68}px`;
+        nodesLayer.appendChild(leftBanner);
+      }
+
+      const rightBanner = document.createElement("div");
+      rightBanner.className = "group-banner";
+      rightBanner.textContent = "Cleaned Model (Aligned with C++)";
+      rightBanner.style.color = "#86efac";
+      rightBanner.style.borderColor = "rgba(34,197,94,0.45)";
+      rightBanner.style.background = "rgba(34,197,94,0.12)";
+      const rp = nodePos.get("new_arrows");
+      if (rp) {
+        rightBanner.style.left = `${rp.x}px`;
+        rightBanner.style.top = `${rp.y - 68}px`;
+        nodesLayer.appendChild(rightBanner);
+      }
+    }
+
+    // Draw Bezier tree branch edges
+    treeEdges.forEach(e => {
+      const a = nodePos.get(e.from);
+      const b = nodePos.get(e.to);
+      if (!a || !b) return;
+      const x1 = e.side === 1 ? a.x + a.w / 2 : a.x - a.w / 2;
+      const y1 = a.y;
+      const x2 = e.side === 1 ? b.x - b.w / 2 : b.x + b.w / 2;
+      const y2 = b.y;
+      const mx = (x1 + x2) / 2;
+
+      const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      path.setAttribute("d", `M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}`);
+      path.setAttribute("stroke", e.color);
+      path.setAttribute("stroke-width", b.level === 1 ? "2.4" : "1.65");
+      path.setAttribute("stroke-opacity", b.level === 1 ? "0.78" : "0.52");
+      path.setAttribute("class", "edge-branch");
+      path.dataset.from = e.from;
+      path.dataset.to = e.to;
+      svg.appendChild(path);
+    });
+
+    // Draw dashed cross-links (only when both endpoints are visible)
+    if (showCrossLinks) {
+      cross.forEach((link, idx) => {
+        const a = nodePos.get(link.from);
+        const b = nodePos.get(link.to);
+        if (!a || !b) return;
+
+        let pathD, lx, ly;
+        if (currentView === "sketch") {
+          const x1 = a.x + a.w / 2;
+          const x2 = b.x - b.w / 2;
+          const y1 = a.y;
+          const y2 = b.y;
+          pathD = `M ${x1} ${y1} L ${x2} ${y2}`;
+          lx = (x1 + x2) / 2;
+          ly = (y1 + y2) / 2 - 12;
+        } else {
+          // Graceful sweeping arc routed slightly outside the tree clutter
+          const sameSide = a.side === b.side && a.side !== 0;
+          if (sameSide) {
+            const x1 = a.x + a.side * (a.w / 2);
+            const x2 = b.x + b.side * (b.w / 2);
+            const arcOffset = a.side * (90 + (idx % 3) * 34);
+            const cx = Math.max(a.side * x1, a.side * x2) * a.side + arcOffset;
+            pathD = `M ${x1} ${a.y} C ${cx} ${a.y}, ${cx} ${b.y}, ${x2} ${b.y}`;
+            lx = cx * 0.88 + ((x1 + x2) / 2) * 0.12;
+            ly = (a.y + b.y) / 2;
+          } else {
+            const x1 = a.x + (b.x >= a.x ? a.w / 2 : -a.w / 2);
+            const x2 = b.x + (b.x >= a.x ? -b.w / 2 : b.w / 2);
+            const midX = (x1 + x2) / 2;
+            const bendY = Math.min(a.y, b.y) - 55 - (idx % 2) * 28;
+            pathD = `M ${x1} ${a.y} Q ${midX} ${bendY}, ${x2} ${b.y}`;
+            lx = midX;
+            ly = (0.25 * a.y + 0.5 * bendY + 0.25 * b.y);
+          }
+        }
+
+        const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        path.setAttribute("d", pathD);
+        path.setAttribute("stroke", link.color);
+        path.setAttribute("stroke-width", "1.65");
+        path.setAttribute("stroke-opacity", "0.6");
+        path.setAttribute("marker-end", `url(#arrow-${link.color.replace("#", "")})`);
+        path.setAttribute("class", "edge-cross");
+        path.dataset.from = link.from;
+        path.dataset.to = link.to;
+        svg.appendChild(path);
+
+        // Compact edge pill label
+        const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+        g.setAttribute("class", "edge-label-group");
+        g.dataset.from = link.from;
+        g.dataset.to = link.to;
+
+        const txt = document.createElementNS("http://www.w3.org/2000/svg", "text");
+        txt.setAttribute("class", "edge-label-text");
+        txt.setAttribute("x", lx);
+        txt.setAttribute("y", ly);
+        txt.textContent = link.label;
+        g.appendChild(txt);
+        svg.appendChild(g);
+
+        const bbox = txt.getBBox();
+        const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+        rect.setAttribute("class", "edge-label-bg");
+        rect.setAttribute("x", bbox.x - 6);
+        rect.setAttribute("y", bbox.y - 3);
+        rect.setAttribute("width", bbox.width + 12);
+        rect.setAttribute("height", bbox.height + 6);
+        g.insertBefore(rect, txt);
+
+        activeCrossLinks.push({ ...link, pathEl: path, groupEl: g });
+      });
+    }
+
+    if (pinnedId && nodeElements.has(pinnedId)) {
+      nodeElements.get(pinnedId).classList.add("pinned");
+    } else if (pinnedId) {
+      pinnedId = null;
+      hidePopover();
+    }
+
+    applyFilter();
+    applyHighlight(pinnedId || hoveredId);
+    if (shouldFit) fitToScreen();
+  }
+
+  // =========================================================================
+  // 5. HIGHLIGHTING & FILTERS
+  // =========================================================================
+  function getAncestors(id) {
+    const set = new Set();
+    let cur = nodePos.get(id);
+    while (cur && cur.parentId) {
+      set.add(cur.parentId);
+      cur = nodePos.get(cur.parentId);
+    }
+    return set;
+  }
+
+  function getDescendants(id) {
+    const set = new Set();
+    const stack = [id];
+    while (stack.length) {
+      const cur = stack.pop();
+      const node = nodeMap.get(cur);
+      if (!node) continue;
+      const kids = (node.left || node.right)
+        ? [...(node.left || []), ...(node.right || [])]
+        : getVisibleChildren(node);
+      kids.forEach(k => {
+        if (nodePos.has(k.id)) {
+          set.add(k.id);
+          stack.push(k.id);
+        }
+      });
+    }
+    return set;
+  }
+
+  function applyFilter() {
+    if (activeFilter === "all") return;
+    nodeElements.forEach((el, id) => {
+      const n = nodeMap.get(id);
+      if (!n || id === currentData().tree.id) return;
+      const match = n.status === activeFilter;
+      el.classList.toggle("dimmed", !match);
+    });
+  }
+
+  function applyHighlight(focusId) {
+    const branchPaths = svg.querySelectorAll(".edge-branch");
+    const crossPaths = svg.querySelectorAll(".edge-cross");
+    const crossLabels = svg.querySelectorAll(".edge-label-group");
+
+    if (!focusId) {
+      nodeElements.forEach(el => {
+        el.classList.remove("active", "dimmed");
+      });
+      branchPaths.forEach(p => p.classList.remove("highlight", "dimmed"));
+      crossPaths.forEach(p => p.classList.remove("highlight", "dimmed"));
+      crossLabels.forEach(g => g.classList.remove("highlight", "dimmed"));
+      applyFilter();
+      return;
+    }
+
+    const related = new Set([focusId, ...getAncestors(focusId), ...getDescendants(focusId)]);
+    activeCrossLinks.forEach(l => {
+      if (l.from === focusId || l.to === focusId) {
+        related.add(l.from);
+        related.add(l.to);
+      }
+    });
+
+    nodeElements.forEach((el, id) => {
+      el.classList.toggle("active", id === focusId);
+      el.classList.toggle("dimmed", !related.has(id));
+    });
+
+    branchPaths.forEach(p => {
+      const isRel = related.has(p.dataset.from) && related.has(p.dataset.to);
+      p.classList.toggle("highlight", isRel);
+      p.classList.toggle("dimmed", !isRel);
+    });
+
+    crossPaths.forEach(p => {
+      const isRel = p.dataset.from === focusId || p.dataset.to === focusId;
+      p.classList.toggle("highlight", isRel);
+      p.classList.toggle("dimmed", !isRel);
+    });
+
+    crossLabels.forEach(g => {
+      const isRel = g.dataset.from === focusId || g.dataset.to === focusId;
+      g.classList.toggle("highlight", isRel);
+      g.classList.toggle("dimmed", !isRel);
+    });
+  }
+
+  // =========================================================================
+  // 6. POPOVER RENDERING & SMART POSITIONING
+  // =========================================================================
+  function escapeHtml(s) {
+    return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+
+  function showPopover(id, isPinned) {
+    const node = nodeMap.get(id);
+    const el = nodeElements.get(id);
+    if (!node || !el) return;
+
+    const st = STATUS_META[node.status] || STATUS_META.proposed;
+    const accent = node.accent || st.color;
+    popover.style.setProperty("--pop-accent", accent);
+    popover.classList.toggle("pinned", isPinned);
+
+    const showTagBadge = node.tag && node.tag.trim().toLowerCase() !== st.label.trim().toLowerCase();
+    popBadges.innerHTML = `
+      <span class="pop-badge" style="color:${st.color};border-color:${st.color}66;background:${st.color}1a">${st.label}</span>
+      ${showTagBadge ? `<span class="pop-badge" style="color:#cbd5e1;border-color:#3b445e;background:#1d2333">${escapeHtml(node.tag)}</span>` : ""}
+    `;
+    popTitle.textContent = node.title;
+    popPinNote.textContent = isPinned ? "Pinned — click node again, ×, or Esc to close" : "Click node to pin & scroll/copy";
+    popSummary.textContent = node.summary || "";
+
+    let bodyHtml = "";
+    if (node.bullets && node.bullets.length) {
+      bodyHtml += `<div class="pop-section-title">Key Points</div><ul class="pop-list">`;
+      node.bullets.forEach(b => { bodyHtml += `<li>${escapeHtml(b)}</li>`; });
+      bodyHtml += `</ul>`;
+    }
+
+    if (node.code) {
+      bodyHtml += `<div class="pop-section-title">C++ / Data Sketch</div><pre class="pop-code">${escapeHtml(node.code)}</pre>`;
+    }
+
+    // Connected cross-links
+    const relLinks = currentData().cross.filter(l => l.from === id || l.to === id);
+    if (relLinks.length) {
+      bodyHtml += `<div class="pop-section-title">Flows &amp; Cross-Links</div><div class="pop-links">`;
+      relLinks.forEach(l => {
+        const isOut = l.from === id;
+        const other = nodeMap.get(isOut ? l.to : l.from);
+        const otherName = other ? other.title : (isOut ? l.to : l.from);
+        bodyHtml += `<div class="pop-link-item"><span class="pop-link-dir">${isOut ? "OUT →" : "← IN"}</span><span><strong>${escapeHtml(otherName)}</strong> — ${escapeHtml(l.label)}</span></div>`;
+      });
+      bodyHtml += `</div>`;
+    }
+
+    popBody.innerHTML = bodyHtml;
+    popSource.innerHTML = `<span>Source: ${escapeHtml(node.source || "Capitalist 03")}</span>`;
+
+    // Show first so we can measure dimensions
+    popover.classList.add("visible");
+
+    // Position beside node, clamped inside viewport
+    const rect = el.getBoundingClientRect();
+    const pw = popover.offsetWidth;
+    const ph = popover.offsetHeight;
+    const pad = 14;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+
+    let left = rect.right + 14;
+    if (left + pw > vw - pad) {
+      left = rect.left - pw - 14;
+    }
+    if (left < pad) {
+      left = Math.max(pad, Math.min(vw - pw - pad, rect.left + rect.width / 2 - pw / 2));
+    }
+
+    let top = rect.top + rect.height / 2 - Math.min(ph, vh * 0.65) / 2;
+    top = Math.max(68, Math.min(vh - ph - pad, top));
+
+    popover.style.left = `${left}px`;
+    popover.style.top = `${top}px`;
+  }
+
+  function hidePopover() {
+    popover.classList.remove("visible", "pinned");
+  }
+
+  // Keep popover open if mouse hovers onto a pinned card
+  popover.addEventListener("mouseenter", () => clearTimeout(hoverHideTimer));
+  popover.addEventListener("mouseleave", () => {
+    if (!pinnedId) {
+      hoveredId = null;
+      applyHighlight(null);
+      hidePopover();
+    }
+  });
+
+  popClose.addEventListener("click", () => {
+    if (pinnedId && nodeElements.has(pinnedId)) {
+      nodeElements.get(pinnedId).classList.remove("pinned");
+    }
+    pinnedId = null;
+    hidePopover();
+    applyHighlight(hoveredId);
+  });
+
+  // =========================================================================
+  // 7. PAN / ZOOM / FIT
+  // =========================================================================
+  function applyTransform() {
+    stage.style.transform = `translate(${cam.x}px, ${cam.y}px) scale(${cam.scale})`;
+    const bgSize = 24 * cam.scale;
+    viewport.style.backgroundSize = `${bgSize}px ${bgSize}px`;
+    viewport.style.backgroundPosition = `${cam.x}px ${cam.y}px`;
+  }
+
+  function fitToScreen() {
+    if (!nodePos.size) return;
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    nodePos.forEach(p => {
+      minX = Math.min(minX, p.x - p.w / 2);
+      maxX = Math.max(maxX, p.x + p.w / 2);
+      minY = Math.min(minY, p.y - p.h / 2);
+      maxY = Math.max(maxY, p.y + p.h / 2);
+    });
+    const padX = 90;
+    const padTop = 96;
+    const padBot = 92;
+    const cw = Math.max(100, maxX - minX + padX * 2);
+    const ch = Math.max(100, maxY - minY + padTop + padBot);
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const scale = Math.min(1.12, Math.max(0.32, Math.min(vw / cw, vh / ch)));
+    cam.scale = scale;
+    const midX = (minX + maxX) / 2;
+    const midY = (minY + maxY) / 2;
+    cam.x = vw / 2 - midX * scale;
+    cam.y = (vh + (padTop - padBot) * 0.5) / 2 - midY * scale;
+    applyTransform();
+  }
+
+  viewport.addEventListener("mousedown", (e) => {
+    if (e.target.closest(".node") || e.target.closest("#popover")) return;
+    isPanning = true;
+    panStart = { x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y };
+    viewport.classList.add("panning");
+    if (pinnedId) {
+      if (nodeElements.has(pinnedId)) nodeElements.get(pinnedId).classList.remove("pinned");
+      pinnedId = null;
+      hidePopover();
+      applyHighlight(null);
+    }
+  });
+
+  window.addEventListener("mousemove", (e) => {
+    if (!isPanning) return;
+    cam.x = panStart.cx + (e.clientX - panStart.x);
+    cam.y = panStart.cy + (e.clientY - panStart.y);
+    applyTransform();
+  });
+
+  window.addEventListener("mouseup", () => {
+    isPanning = false;
+    viewport.classList.remove("panning");
+  });
+
+  viewport.addEventListener("wheel", (e) => {
+    if (e.target.closest("#popover")) return;
+    e.preventDefault();
+    const factor = e.deltaY < 0 ? 1.1 : 1 / 1.1;
+    const next = Math.min(2.2, Math.max(0.28, cam.scale * factor));
+    const ratio = next / cam.scale;
+    cam.x = e.clientX - (e.clientX - cam.x) * ratio;
+    cam.y = e.clientY - (e.clientY - cam.y) * ratio;
+    cam.scale = next;
+    applyTransform();
+  }, { passive: false });
+
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && pinnedId) {
+      if (nodeElements.has(pinnedId)) nodeElements.get(pinnedId).classList.remove("pinned");
+      pinnedId = null;
+      hidePopover();
+      applyHighlight(null);
+    }
+  });
+
+  // =========================================================================
+  // 8. TOOLBAR CONTROLS
+  // =========================================================================
+  document.querySelectorAll("[data-view]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("[data-view]").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      currentView = btn.dataset.view;
+      pinnedId = null;
+      hoveredId = null;
+      hidePopover();
+      document.getElementById("filters-group").style.opacity = currentView === "sketch" ? "0.45" : "1";
+      render(true);
+    });
+  });
+
+  document.querySelectorAll("[data-filter]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("[data-filter]").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      activeFilter = btn.dataset.filter;
+      applyHighlight(pinnedId || hoveredId);
+    });
+  });
+
+  const crossBtn = document.getElementById("toggle-cross");
+  crossBtn.addEventListener("click", () => {
+    showCrossLinks = !showCrossLinks;
+    crossBtn.classList.toggle("toggle-on", showCrossLinks);
+    render(false);
+  });
+
+  document.getElementById("btn-fit").addEventListener("click", fitToScreen);
+  document.getElementById("btn-zoom-in").addEventListener("click", () => {
+    const cx = window.innerWidth / 2, cy = window.innerHeight / 2;
+    const next = Math.min(2.2, cam.scale * 1.18);
+    const ratio = next / cam.scale;
+    cam.x = cx - (cx - cam.x) * ratio;
+    cam.y = cy - (cy - cam.y) * ratio;
+    cam.scale = next;
+    applyTransform();
+  });
+  document.getElementById("btn-zoom-out").addEventListener("click", () => {
+    const cx = window.innerWidth / 2, cy = window.innerHeight / 2;
+    const next = Math.max(0.28, cam.scale / 1.18);
+    const ratio = next / cam.scale;
+    cam.x = cx - (cx - cam.x) * ratio;
+    cam.y = cy - (cy - cam.y) * ratio;
+    cam.scale = next;
+    applyTransform();
+  });
+
+  document.getElementById("btn-expand").addEventListener("click", () => {
+    collapsed.clear();
+    render(true);
+  });
+
+  document.getElementById("btn-collapse").addEventListener("click", () => {
+    collapsed.clear();
+    const { tree } = currentData();
+    [...(tree.left || []), ...(tree.right || [])].forEach(b => {
+      if (b.children && b.children.length) collapsed.add(b.id);
+    });
+    render(true);
+  });
+
+  searchInput.addEventListener("input", () => {
+    const q = searchInput.value.trim().toLowerCase();
+    nodeElements.forEach(el => el.classList.remove("search-hit"));
+    if (!q) {
+      applyHighlight(pinnedId || hoveredId);
+      return;
+    }
+    let firstHit = null;
+    nodeMap.forEach((n, id) => {
+      const hay = `${n.title} ${n.tag || ""} ${n.summary || ""} ${(n.bullets || []).join(" ")}`.toLowerCase();
+      if (hay.includes(q) && nodeElements.has(id)) {
+        const el = nodeElements.get(id);
+        el.classList.add("search-hit");
+        if (!firstHit) firstHit = id;
+      }
+    });
+    if (firstHit && nodePos.has(firstHit)) {
+      const p = nodePos.get(firstHit);
+      cam.x = window.innerWidth / 2 - p.x * cam.scale;
+      cam.y = window.innerHeight / 2 - p.y * cam.scale;
+      applyTransform();
+      applyHighlight(firstHit);
+    }
+  });
+
+  window.addEventListener("resize", () => {
+    if (!pinnedId) fitToScreen();
+  });
+
+  // Initial render
+  render(true);
+})();
+</script>
+</body>
+</html>
