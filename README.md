@@ -3,13 +3,13 @@
 Interactive, self-contained XMind-style architecture diagram for **Capitalist 03** (non-version-specific design overview).
 
 ## Live View
-- https://jjzero0.github.io/capitalist-03/ (auto-rebuilds whenever commits are pushed to `architecture-mindmap`)
+- **Latest (v2):** https://jjzero0.github.io/capitalist-03/
+- **Direct v2:** https://jjzero0.github.io/capitalist-03/v2_Capitalist_Architecture_Mindmap.html
+- **Archived v1:** https://jjzero0.github.io/capitalist-03/Capitalist_Architecture_Mindmap.html
+
+## Version History
+- **v2** (2026-12-24) — Bright/gold-highlighted diff: shared `Organization Core` (~80% Company/Gov), `Sovereignty Flags` (~20% diff), `SOEs & Company Towns`, `ManagerPool / Civil Servants` (330 = +990 raw cap from Top 9%), `Span-of-Control & Corruption`.
+- **v1** (2026-12-24) — Baseline unified synthesis (EntityStore, 3-way EntityType, PopCohortStore, 6-step tick, Sketch Fix Compare).
 
 ## Updating
-Only repository owners/collaborators with push access can update `Capitalist_Architecture_Mindmap.html` on this branch. Every push updates the live page automatically.
-
-## Controls
-- **Hover** any node to read its summary, key points, C++ sketch, and cross-links.
-- **Click** a node to pin its card (press `Esc` or click the canvas to close).
-- **Drag** to pan · **Scroll** to zoom · **`+/−`** on branches to collapse/expand.
-- Switch between **Unified Architecture** and **Sketch Fix Compare** in the top-left bar.
+Only repository owners/collaborators with push access can push updates to `architecture-mindmap`. GitHub Pages rebuilds the live view automatically.
