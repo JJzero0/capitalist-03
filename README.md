@@ -1,8 +1,8 @@
 # CAPITALIST 03
 
-A systems-driven economic, financial, and political simulation built on **Godot 4.6** and **C++17 / C++20 (Jenova GDExtension)** — where balance sheets, tables, planetary maps, and forensic audits are the primary interface.
+A systems-driven economic, financial, and political simulation built on **Godot 4.7 Stable (Jenova Compatible H7)** and **C++17 / C++20 (Jenova GDExtension)** — where balance sheets, tables, planetary maps, and forensic audits are the primary interface.
 
-> **Status:** Public snapshot (`2026-12-24`, v0.0.3).
+> **Status:** Public snapshot (`2026-12-24`, **v0.0.4** — migrated to Godot 4.7 Stable + Jenova Runtime `0.3.9.9 Beta` H7).
 
 ## License
 
@@ -34,6 +34,7 @@ Copyright (C) 2026 JJzero0
 - [`AGENT_ORIENTATION_AND_PROJECT_CONTEXT.md`](AGENT_ORIENTATION_AND_PROJECT_CONTEXT.md) — Architectural map, hardware target notes, and module index.
 - [`VERSION_0.0.1_PROJECT_ARCHIVE.md`](VERSION_0.0.1_PROJECT_ARCHIVE.md) — Milestone archive notes for v0.0.1 (2026-08-30).
 - [`VERSION_0.0.2_PROJECT_ARCHIVE.md`](VERSION_0.0.2_PROJECT_ARCHIVE.md) — Milestone archive notes for v0.0.2 (2026-10-25).
+- [`VERSION_0.0.4_PROJECT_ARCHIVE.md`](VERSION_0.0.4_PROJECT_ARCHIVE.md) — Migration to Godot 4.7 Stable Jenova Compatible H7 (0.3.9.9 Beta) + official release & Chadot links.
 
 ### [`BLUE_SKY_2026_12_14/`](BLUE_SKY_2026_12_14/) — Research Dossiers, Audits & Prototypes
 - **`01_Codebase_Audit_And_Architecture_Notes/`** — Deep audit of `Project/` (`CODEBASE_HEALTH_AND_FOUR_WORLD_AUDIT.md`), four-world astrometry report, and C++20 SpaceEngine Cartesian state-vector Keplerian inverter (`SpaceEngineStateVectorReader.h` + tests).
@@ -55,7 +56,7 @@ Copyright (C) 2026 JJzero0
 - **`06_Planet_Reader_And_Astrometry/`** — SpaceEngine `.sc` reader & astrometry script (`planet_reader.py`).
 - **`07_Planet_Viewer_Godot/`** — Standalone Godot 4 planet viewer scene, camera, HUD, and tests.
 
-### [`Project/`](Project/) — Godot 4.6 + Jenova C++ Source
+### [`Project/`](Project/) — Godot 4.7 + Jenova C++ Source
 - `project.godot`, `DOCS_PLANET_AND_TERRAIN_SYSTEM.md`, `TODO_IDEAS.txt`, Visual Studio / Jenova project files.
 - `src/` — Simulation core (`SimulationTypes.h`, `Calendar.h`, `Bank.*`, `Simulation.*`, `Persistence.h`, `SafeJson.h`), planetary globe (`PlanetRendererScript.cpp`, `PlanetRuntime.*`, `SCBodyReader.h`), region terrain & city grid packing (`Region/`), city parcel view (`City/`), and table UI backend (`ui/`).
 - `UI/` — Menus, campaign/tutorial (`NeolithicEra`), components (`Table`, `Clock`, `Portrait`, `GlobeWindow`, `OrbitCamera`), and shaders (`planet_surface.gdshader`, `UniversalEdgePostProcess.gdshader`).
