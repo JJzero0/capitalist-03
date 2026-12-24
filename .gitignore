@@ -1,0 +1,47 @@
+# Compiled binaries & build artifacts
+*.exe
+*.obj
+*.pdb
+*.ilk
+*.ipch
+*.iobj
+*.ipdb
+*.lib
+*.dll
+*.exp
+*.binlog
+*.tmp
+
+# Visual Studio & IDE caches
+.vs/
+*.db
+*.sqlite
+*.vsidx
+*.user
+*.suo
+
+# Godot & Jenova caches
+.godot/
+.jenova/
+Jenova/
+editor_data/
+.blade/
+godot.windows.editor.x86_64.exe
+_sc_
+
+# Sync / local temp / python venv
+.tmp.driveupload/
+.venv-codegen/
+__pycache__/
+*.pyc
+Symbols/
+scratch/
+trash_keeping_just_in_case/
+codex-files/
+
+# Large binary planetary texture packs
+Project/assets/0.6 atm/
+*.tif
+*.blend
+*.blend1
+*.7z

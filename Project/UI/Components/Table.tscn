@@ -1,0 +1,123 @@
+[gd_scene format=3 uid="uid://mhn5urgkl3jx"]
+
+[ext_resource type="Script" uid="uid://4xucy140x6u4" path="res://UI/Components/Table.gd" id="1_fy6kn"]
+
+[sub_resource type="Theme" id="Theme_v3skp"]
+
+[sub_resource type="Theme" id="Theme_fy6kn"]
+
+[sub_resource type="Gradient" id="Gradient_fy6kn"]
+offsets = PackedFloat32Array(0, 0.49253732, 0.96268654, 1)
+colors = PackedColorArray(0.5137255, 0.5137255, 0.5137255, 0, 0.0885599, 0.0885599, 0.0885599, 1, 0.080783345, 0.080783345, 0.080783345, 1, 0.38928655, 0.38928664, 0.38928658, 1)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_v3skp"]
+gradient = SubResource("Gradient_fy6kn")
+fill_to = Vector2(0, 1)
+
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_etcfk"]
+texture = SubResource("GradientTexture2D_v3skp")
+
+[sub_resource type="Theme" id="Theme_1y6hu"]
+
+[sub_resource type="Theme" id="Theme_etcfk"]
+
+[sub_resource type="Gradient" id="Gradient_481w1"]
+offsets = PackedFloat32Array(0.5, 0.57462686)
+colors = PackedColorArray(0.1764706, 0.1764706, 0.1764706, 0, 0.12955862, 0.12955838, 0.12955847, 1)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_dx4bs"]
+gradient = SubResource("Gradient_481w1")
+fill_to = Vector2(1, 1)
+
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_pgh6c"]
+texture = SubResource("GradientTexture2D_dx4bs")
+
+[node name="Table_control" type="Control" unique_id=1918810563]
+custom_minimum_size = Vector2(600, 200)
+layout_mode = 3
+anchors_preset = 0
+offset_right = 610.0
+offset_bottom = 200.0
+theme = SubResource("Theme_v3skp")
+script = ExtResource("1_fy6kn")
+
+[node name="Table_backpanel" type="Panel" parent="." unique_id=1066988892]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Surrounding_container" type="VBoxContainer" parent="." unique_id=942256025]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Top_block" type="HBoxContainer" parent="Surrounding_container" unique_id=861063982]
+layout_mode = 2
+
+[node name="Moving_panel" type="Panel" parent="Surrounding_container/Top_block" unique_id=121983158]
+custom_minimum_size = Vector2(200, 70)
+layout_direction = 2
+layout_mode = 2
+theme = SubResource("Theme_fy6kn")
+theme_override_styles/panel = SubResource("StyleBoxTexture_etcfk")
+
+[node name="Corner_block" type="VBoxContainer" parent="Surrounding_container/Top_block/Moving_panel" unique_id=1964056414]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="CategorySelect" type="OptionButton" parent="Surrounding_container/Top_block/Moving_panel/Corner_block" unique_id=325971790]
+layout_mode = 2
+item_count = 1
+popup/item_0/text = "Individuals"
+popup/item_0/id = 0
+
+[node name="Update_button" type="Button" parent="Surrounding_container/Top_block/Moving_panel/Corner_block" unique_id=2143656981]
+custom_minimum_size = Vector2(50, 0)
+layout_mode = 2
+size_flags_horizontal = 8
+text = "UPDATE"
+
+[node name="Filter_placeholder" type="Panel" parent="Surrounding_container/Top_block" unique_id=1453903268]
+layout_direction = 2
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 20.0
+theme = SubResource("Theme_1y6hu")
+
+[node name="Table_close_button" type="Button" parent="Surrounding_container/Top_block" unique_id=1384359741]
+custom_minimum_size = Vector2(20, 20)
+layout_mode = 2
+size_flags_horizontal = 10
+size_flags_vertical = 0
+text = " X "
+
+[node name="DataTable" type="Tree" parent="Surrounding_container" unique_id=1858356334]
+custom_minimum_size = Vector2(0, 50)
+layout_mode = 2
+size_flags_vertical = 3
+columns = 4
+column_titles_visible = true
+
+[node name="bottom_line_container" type="HBoxContainer" parent="Surrounding_container" unique_id=81735582]
+layout_mode = 2
+
+[node name="rows_count_label" type="Label" parent="Surrounding_container/bottom_line_container" unique_id=97933975]
+layout_mode = 2
+text = " rows (visible/overall): 0/0"
+
+[node name="Resize_panel" type="Panel" parent="Surrounding_container/bottom_line_container" unique_id=1980455220]
+custom_minimum_size = Vector2(20, 20)
+layout_mode = 2
+size_flags_horizontal = 10
+theme = SubResource("Theme_etcfk")
+theme_override_styles/panel = SubResource("StyleBoxTexture_pgh6c")

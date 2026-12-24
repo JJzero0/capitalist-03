@@ -1,0 +1,68 @@
+================================================================================
+  CAPITALIST 03 — FOUR-WORLD SPACEENGINE STATE-VECTOR ASTROMETRY VERIFIER
+================================================================================
+
+--------------------------------------------------------------------------------
+1. Earth (1.0 atm Baseline)
+--------------------------------------------------------------------------------
+  Object / Class     : Planet "Earth" (Terra)  |  Parent: "Earth-Moon"
+  Host Star          : "Sun/Sol" (G2V, L = 1.0000 L_sun, M = 1.0000 M_sun)
+  Radius & Mass      : 6378.14 km  |  1.0000 M_earth  |  Gravity = 0.999 g  |  v_esc = 11.18 km/s
+  Atmosphere & Sea   : 1.000 atm (rho = 1.293 kg/m^3, GH = +33.0 K)  |  Sea Datum = 0.000
+  Aero Lift Index    : 1.06x Earth ((rho/rho_E)/g — >1.0 enables heavy airships/aircraft!)
+  Stellar Orbit      : a = 1.00000 AU  |  e = 0.01671  |  i = 0.00 deg  |  Year = 365.250 Earth days [Explicit Keplerian]
+  Rotation Regime    : Free Rotating
+  Diurnal & Obliquity: Sidereal = 23.934 h  |  Solar Day = 24.000 h  |  Solar Days/Yr = 365.25  |  Tilt = 23.44 deg
+  Stellar Flux       : Mean = 1361.0 W/m^2  (Perihelion 1407.6 .. Aphelion 1316.6 W/m^2)  |  T_est = +13.9 C
+  Indigenous Life    : Multicellular Organic (Marine/Terrestrial)
+  Hunix Epoch Check  : 30/01/00025 HE -> Hunix 759888000 s | Shift Day 8795 | Local Solar Day 8795 (00:00)
+
+--------------------------------------------------------------------------------
+2. Planet A2 (0.69 atm Super-Earth Desert in Binary Star System)
+--------------------------------------------------------------------------------
+  Object / Class     : Planet "A2" (Terra)  |  Parent: "A"
+  Host Star          : "A" (G6 V, L = 0.8401 L_sun, M = 0.9729 M_sun)
+  Radius & Mass      : 9089.00 km  |  3.4872 M_earth  |  Gravity = 1.716 g  |  v_esc = 17.49 km/s
+  Atmosphere & Sea   : 0.688 atm (rho = 0.731 kg/m^3, GH = +15.1 K)  |  Sea Datum = 0.183
+  Aero Lift Index    : 0.35x Earth ((rho/rho_E)/g — >1.0 enables heavy airships/aircraft!)
+  Stellar Orbit      : a = 0.66087 AU  |  e = 0.09009  |  i = 156.94 deg  |  Year = 198.943 Earth days [Decoded from Cartesian State Vectors]
+  Rotation Regime    : Free Rotating
+  Diurnal & Obliquity: Sidereal = 13.357 h  |  Solar Day = 13.394 h  |  Solar Days/Yr = 356.47  |  Tilt = 56.47 deg
+  Stellar Flux       : Mean = 2618.0 W/m^2  (Perihelion 3162.0 .. Aphelion 2203.2 W/m^2)  |  T_est = +8.9 C
+  Indigenous Life    : Multicellular Organic (Marine/Terrestrial)
+  Hunix Epoch Check  : 30/01/00025 HE -> Hunix 759888000 s | Shift Day 8795 | Local Solar Day 15759 (00:24)
+
+--------------------------------------------------------------------------------
+3. Planet 3 (18.6 atm Dense-Air Terra around K8V Red-Orange Dwarf)
+--------------------------------------------------------------------------------
+  Object / Class     : Planet "3" (Terra)  |  Parent: "Gaia DR3 2586434429547657600"
+  Host Star          : "Gaia DR3 2586434429547657600" (K8 V, L = 0.1722 L_sun, M = 0.6999 M_sun)
+  Radius & Mass      : 7058.15 km  |  1.3849 M_earth  |  Gravity = 1.130 g  |  v_esc = 12.51 km/s
+  Atmosphere & Sea   : 18.605 atm (rho = 20.068 kg/m^3, GH = +84.5 K)  |  Sea Datum = 0.244
+  Aero Lift Index    : 14.50x Earth ((rho/rho_E)/g — >1.0 enables heavy airships/aircraft!)
+  Stellar Orbit      : a = 0.45340 AU  |  e = 0.42281  |  i = 131.06 deg  |  Year = 133.293 Earth days [Decoded from Cartesian State Vectors]
+  Rotation Regime    : Free Rotating
+  Diurnal & Obliquity: Sidereal = 108.833 h  |  Solar Day = 112.666 h  |  Solar Days/Yr = 28.39  |  Tilt = -3.51 deg
+  Stellar Flux       : Mean = 1140.3 W/m^2  (Perihelion 3422.8 .. Aphelion 563.3 W/m^2)  |  T_est = +31.2 C
+  Indigenous Life    : Multicellular Organic (Marine/Terrestrial)
+  Hunix Epoch Check  : 30/01/00025 HE -> Hunix 759888000 s | Shift Day 8795 | Local Solar Day 1873 (56:44)
+
+--------------------------------------------------------------------------------
+4. Planet 3a (138.8 atm Binary-Locked Ocean Terra around F2V Star)
+--------------------------------------------------------------------------------
+  Object / Class     : Planet "3a" (Terra)  |  Parent: "3"
+  Host Star          : "Gaia DR3 1137679322804863872" (F2 V, L = 3.2235 L_sun, M = 1.3124 M_sun)
+  Binary Companion   : "3b" at separation 170003.8 km (Local Period = 6.818 Earth days = 163.64 h)
+  Radius & Mass      : 7009.41 km  |  1.3017 M_earth  |  Gravity = 1.077 g  |  v_esc = 12.17 km/s
+  Atmosphere & Sea   : 138.807 atm (rho = 184.545 kg/m^3, GH = +109.7 K)  |  Sea Datum = 0.232
+  Aero Lift Index    : 139.90x Earth ((rho/rho_E)/g — >1.0 enables heavy airships/aircraft!)
+  Stellar Orbit      : a = 2.31163 AU  |  e = 0.33695  |  i = 98.95 deg  |  Year = 1120.555 Earth days [Decoded from Cartesian State Vectors]
+  Rotation Regime    : Binary-Companion Locked (Finite Synodic Solar Day!)
+  Diurnal & Obliquity: Sidereal = 163.642 h  |  Solar Day = 164.643 h  |  Solar Days/Yr = 163.34  |  Tilt = -0.59 deg
+  Stellar Flux       : Mean = 821.0 W/m^2  (Perihelion 1867.5 .. Aphelion 459.3 W/m^2)  |  T_est = +38.3 C
+  Indigenous Life    : Unicellular Organic (Marine)
+  Hunix Epoch Check  : 30/01/00025 HE -> Hunix 759888000 s | Shift Day 8795 | Local Solar Day 1282 (07:06)
+
+================================================================================
+  VERIFICATION SUMMARY: 26 / 26 assertions PASSED (0 failed)
+================================================================================

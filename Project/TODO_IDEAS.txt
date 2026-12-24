@@ -1,0 +1,178 @@
+SUMMARY
+
+Future work only; no implementation yet.
+- Editable region names with backend validation, field edit permissions and
+  stable persistent IDs independent of display names.
+- Shared UI formatting: Unix seconds as dd/mm/yyyy and integer cents as dollars
+  with two decimal places, selected through field types/schema metadata.
+- Money inputs accept optional $, dot or comma decimals and dollar-based
+  arithmetic: 12.50 + 3 = 15.50 in the UI, stored as 1550 cents in the backend.
+- Preserve exact cent precision and validate input before changing stored values.
+
+HISTORY
+
+CAPITALIST 03 - TODO / IDEAS
+Added: 2026-09-07
+
+Deferred: editable table fields and region renaming
+
+- Do not implement renaming yet. No rename code was added in this session.
+- Later, right-click a Regions Name cell to rename that region.
+- Use a separate backend operation (for example rename_region) to validate and
+  apply the change to simulation data. The table should request the change and
+  refresh its rows, rather than owning the name itself.
+- Add per-field metadata such as editable_by_player to the table column/schema.
+  Name may be editable; IDs and derived values should remain read-only.
+  Backend validation must enforce permissions too, not just the UI flag.
+- Keep a mutable display name separate from immutable object identity.
+  Default region display name: region-<triangle_id>.
+- Introduce a stable, persistent RegionId and PlanetId. A vector index is only a
+  temporary lookup handle; triangle_id alone is not unique across planets.
+- AI, simulation references, maps, commands and save files must refer to the
+  stable ID, so changing a name never changes which region they refer to.
+- Expose both ID and current display name to AI-facing tools. Consider a rename
+  history (ID, old name, new name, time) for resolving references to old names.
+  Names may be duplicated, so name-only lookup must handle ambiguity.
+- Save/load must preserve IDs and custom names when region persistence is added.
+- Future checks: rename survives table refresh and save/load; references still
+  resolve after rename; duplicate names do not confuse identity; non-editable
+  fields reject changes.
+
+This file records future ideas, not completed features. Historical version
+snapshot commentary remains in VERSION_0.0.1_PROJECT_ARCHIVE.md and
+VERSION_0.0.2_PROJECT_ARCHIVE.md.
+
+Deferred: shared UI date and money formatting / precise price input
+Added: 2026-09-12
+
+- Create shared/global UI scripts or helpers for consistent formatting across
+  tables, labels and editable inputs.
+- Identify date and money fields through explicit types or field/schema metadata
+  (for example unix_time and money_cents), then format automatically. A plain
+  integer alone cannot reliably distinguish timestamps, money, IDs and counts.
+- Display Unix timestamps (seconds) as zero-padded dd/mm/yyyy, using the same
+  calendar interpretation as the simulation; retain the raw integer internally.
+- Existing CalendarDate lives in src/simulation/Calendar.h. Its current
+  format_date_ddmmyyyy helper uses dots; the requested UI format uses slashes.
+- Display integer cents as dollars with exactly two decimal digits, for example
+  1234 cents -> $12.34. Reuse or centralize Money.h formatting where appropriate.
+- Allow precise dollar input with either a dot or comma decimal separator:
+  12.34 and 12,34 both become exactly 1234 cents; 12 becomes 1200 cents and
+  12.3 / 12,3 become 1230 cents.
+- Parse decimal text directly into integer cents without floating-point rounding.
+  Reject malformed or ambiguous mixed separators, more than two fractional
+  digits and overflow; enforce each field's negative-value permissions.
+- Money.h currently formats cents but setFromDollarsString accepts only whole
+  dollars. Extend or add a shared decimal parser when implementing this work.
+- Keep display formatting separate from stored values and editable input text;
+  commit validated integer cents through the backend and refresh the UI.
+- Future checks: consistent formatting across UI surfaces; zero-padded dates;
+  both decimal separators; exact cent round-trips; zero/negative values where
+  allowed; invalid input, excessive precision and overflow leave values unchanged.
+
+Today's notes - 2026-09-12
+Shared money input and arithmetic behavior (discussion only)
+
+- Consider integrating money parsing with the existing arithmetic/input script;
+  its implementation and location still need to be checked before coding.
+- In UI money fields, values are dollars and the $ prefix is optional.
+  A $ prefix explicitly identifies a dollar amount, converted to backend cents.
+- Examples:
+    $1200              -> 120000 cents
+    $1200.50 / $1200.5  -> 120050 cents
+    3                  -> 300 cents
+    .3                 -> 30 cents
+    .03                -> 3 cents
+- Accept both dot and comma as decimal separators, including fractional input
+  without a leading zero (for example ,3 and ,03).
+- Money addition operates in dollars: 12.50 + 3 = 15.50 in the UI; the backend
+  receives 1550 cents. The same applies when an optional $ prefix is present.
+- Use exact decimal/integer arithmetic so parsing and expression evaluation
+  preserve cent precision. Keep stored/backend money values as integer cents.
+- Detailed behavior for other arithmetic operators remains to be specified.
+- These notes clarify the earlier shared UI formatting and precise price input
+  entry. No code changes are requested at this stage.
+
+Deferred / Standing Design Note: GODSEYE Mode (Omniscient Dev View vs. Legal In-Universe Data)
+Added: 2026-12-11
+
+- Add a toggleable "GODSEYE" (dev/debug omniscience) mode that reveals all raw
+  ground-truth simulation data that exists in memory (every entity's true cash,
+  inventories, hidden/forgotten ground-cell history, unrecorded events, true
+  probabilities, and Measured vs. Reported discrepancies).
+- Explicitly separate and tag data/fields by visibility tier so future UI never
+  mixes "legal" (what the player/faction can legitimately observe in-universe)
+  with "cheating" (GODSEYE-only omniscient data):
+  - Legal / Observable: player-known records, witnessed events, reported ledgers,
+    surface-visible parcel state, and surveyed terrain/buildings.
+  - GODSEYE-only (Cheat/Dev): hidden historical events not recorded or remembered
+    in-universe, private entity balances/inventories, unrevealed ground traits,
+    and true vs. falsified accounting numbers.
+- In UI, clearly distinguish GODSEYE-sourced fields/overlays visually (e.g.,
+  badge/tag/border color) whenever GODSEYE is toggled on so it is always
+  obvious which information is legal gameplay vs. dev-only omniscience.
+- Keep in mind as a standing architectural rule when designing GroundCell history,
+  buildings, and entity tables (even if GODSEYE toggle itself is wired later).
+
+Deferred / Standing Design Note: Player as an In-World Character + "Superman" Mode
+Added: 2026-12-11
+
+- Default gameplay: The player is an actual in-world character (`EntityType::Individual`
+  in `EntityStore`), NOT a detached sky-god.
+  - Has a physical presence/location (region / city tile / camp), finite lifespan
+    or succession, personal inventory/balance, and bounded knowledge (only what
+    is witnessed, reported, or recorded in-universe).
+  - In the Neolithic start (`00025 HE`), the player is the camp's planner/quartermaster
+    (alongside NPCs like Brak), subject to physical limits (food, winter, carry
+    capacity, clan politics/splits) and owning/working real `10m` ground lots.
+- Optional "Superman" Mode (Solar / Godlike Mode, paired with GODSEYE):
+  - Toggleable sandbox/godlike state ("powered by the sun") granting immortal,
+    unbounded agency (instant remote action across the globe, unlimited stamina/
+    resources/overrides, immunity to death/starvation/bankruptcy).
+  - Track/tag Superman-mode usage alongside GODSEYE so legal mortal runs and
+    godlike sandbox runs remain clearly distinguishable.
+
+Deferred / Standing Design Note: Character Biology, Post-Op Transition, Fertility & Disguise
+Added: 2026-12-12
+
+- Keep character appearance completely free across all eras (`Face Code` + `Appearance Code`):
+  - Anyone in any era can grow/shave a beard, change hair/clothes, or pass as
+    the opposite sex (historical disguise/cross-dressing drama, debt-dodge identity reset).
+  - Random generation follows typical cues by default (biological females and post-op
+    females never roll beards; males can have a beard or be clean-shaven), while manual
+    sliders/Free Style allow anything.
+- Track explicit physical biology cleanly without bloated nuance:
+  - `biological_sex`: `Male` / `Female` (birth biology; GODSEYE-visible ground truth).
+  - `post_op_transition`: `bool` (post-surgical transition only — requires modern surgical
+    era/tech to be unlocked; unavailable/false in pre-modern eras).
+  - `fertility_index`: float `0.0..1.0` (natural reproductive capability; forced to `0.0`
+    [sterile] whenever `post_op_transition == true`).
+  - Reproduction check: requires fertile `Male` + fertile `Female` (`fertility_index > 0`
+    and `not post_op_transition`).
+  - Legal marriage check: governed by local era/jurisdiction law (whether marriage checks
+    `biological_sex` vs post-op/legal papers, and whether same-sex marriage is allowed).
+- Attraction without anachronistic labels:
+  - Store simple underlying attraction weights (`attracted_to_male`, `attracted_to_female`)
+    plus era/cultural social norms rather than forcing modern 21st-century labels (`gay`/`bi`)
+    into eras that did not categorize behavior that way.
+
+Deferred / Standing Design Note: Three-Tier Knowledge & Emergent Social Interactions
+Added: 2026-12-12
+
+- Track sensitive character/world facts across three explicit epistemic tiers (extending GODSEYE):
+  1. `Factual` (Ground Truth / GODSEYE-only): objective reality (biological sex, post-op
+     state, fertility, true debts/history, true authorship/disguises).
+  2. `Known to Player As`: what the player character currently knows or believes.
+  3. `Known to Public As`: public/reputational consensus.
+- Initial sync & divergence:
+  - At start, `Known to Player` and `Known to Public` are identical (Player has no unfair
+    omniscience over the public).
+  - Through gameplay/investigation/events, the Player can learn private facts not yet
+    known to the Public — and can choose to keep them private, use them as leverage, or
+    **publicize** them (updating `Known to Public`, potentially ruining reputations/careers).
+- Emergent, rule/probability-driven social interactions (NOT scripted dialogue trees):
+  - Characters interact via simulation rules, personality/trust/risk parameters, and random
+    probabilities rather than authored scripted dialogues.
+  - Depending on norms, stakes, and traits, NPCs can be **open** about facts, **lie /
+    conceal** (e.g. hiding disguise, debt, or history), or be **figured out** by onlookers,
+    partners, or investigators over time.

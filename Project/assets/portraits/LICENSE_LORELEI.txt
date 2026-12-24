@@ -1,0 +1,9 @@
+﻿Lorelei Avatar Illustration Assets
+==================================
+Illustrations: "Lorelei" by Lisa Wischofsky
+Source: https://www.figma.com/community/file/1198749693280469639
+License: CC0 1.0 Universal (Public Domain Dedication)
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Component schemas / SVG extraction format derived from @dicebear/lorelei (MIT License).
+No AI-generated imagery is contained in this directory.

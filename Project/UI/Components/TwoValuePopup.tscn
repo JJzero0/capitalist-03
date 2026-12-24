@@ -1,0 +1,31 @@
+[gd_scene format=3 uid="uid://b7ows0twk2ptd"]
+
+[ext_resource type="Script" uid="uid://18wg0qxodrcr" path="res://UI/Components/TwoValuePopup.gd" id="1_7ek7l"]
+
+[sub_resource type="Theme" id="Theme_7ek7l"]
+
+[node name="TwoValuePopup" type="Control" unique_id=1688677390]
+custom_minimum_size = Vector2(100, 67)
+layout_mode = 3
+anchors_preset = 0
+theme = SubResource("Theme_7ek7l")
+script = ExtResource("1_7ek7l")
+
+[node name="Panel" type="Panel" parent="." unique_id=197985806]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="VBoxContainer" type="VBoxContainer" parent="." unique_id=849936481]
+layout_mode = 1
+offset_right = 100.0
+offset_bottom = 66.0
+
+[node name="FirstInput" type="LineEdit" parent="VBoxContainer" unique_id=661574730]
+layout_mode = 2
+
+[node name="SecondInput" type="LineEdit" parent="VBoxContainer" unique_id=358384465]
+layout_mode = 2

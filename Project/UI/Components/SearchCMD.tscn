@@ -1,0 +1,22 @@
+[gd_scene format=3 uid="uid://b81b5uohb6lk4"]
+
+[node name="SearchCMD" type="Control" unique_id=868402394]
+custom_minimum_size = Vector2(600, 40)
+layout_mode = 3
+anchors_preset = 0
+
+[node name="HBoxContainer" type="HBoxContainer" parent="." unique_id=1980647227]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="search_field" type="LineEdit" parent="HBoxContainer" unique_id=1221397094]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="search_button" type="Button" parent="HBoxContainer" unique_id=472146]
+layout_mode = 2
+text = "SEARCH"

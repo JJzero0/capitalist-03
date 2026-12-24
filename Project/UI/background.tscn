@@ -1,0 +1,39 @@
+[gd_scene format=3 uid="uid://d0vbtwc7d7qwt"]
+
+[ext_resource type="PackedScene" uid="uid://2d3h8qiff00v" path="res://UI/UI_session_specific/Session_main.tscn" id="1_1y4cr"]
+[ext_resource type="Script" uid="uid://bv77cletrdqf1" path="res://UI/background.gd" id="1_cbj22"]
+[ext_resource type="Script" uid="uid://bh1emtsk765un" path="res://UI/fpsdisplay.gd" id="2_ns7dc"]
+[ext_resource type="PackedScene" uid="uid://fjd34ylrdc2o" path="res://UI/Components/WarpWindow.tscn" id="4_ponwp"]
+
+[node name="Background" type="Control" unique_id=239463981]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_cbj22")
+
+[node name="Bckground_color" type="ColorRect" parent="." unique_id=1111973654]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.20690954, 0.30937365, 0.28560528, 1)
+
+[node name="SessionMain" parent="." unique_id=1219188767 instance=ExtResource("1_1y4cr")]
+layout_mode = 1
+PlanetFolder = "C:\\Users\\User\\Desktop\\CAPITALIST\\Earth\\"
+PlanetBodyName = "Earth"
+
+[node name="fpsdisplay" type="Label" parent="." unique_id=372195504]
+layout_mode = 0
+offset_right = 40.0
+offset_bottom = 23.0
+script = ExtResource("2_ns7dc")
+
+[node name="WarpWindow" parent="." unique_id=599131987 instance=ExtResource("4_ponwp")]
+visible = false
+layout_mode = 1

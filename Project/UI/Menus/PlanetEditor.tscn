@@ -1,0 +1,371 @@
+[gd_scene format=3 uid="uid://dxe7a01qj8tba"]
+
+[ext_resource type="Script" uid="uid://8t2vt2ptqhsr" path="res://UI/Menus/PlanetEditor.gd" id="1_editor"]
+[ext_resource type="PackedScene" uid="uid://cf3j27xviq861" path="res://UI/Components/Maps_scenes/Globe_scenes/Globe_3D_view.tscn" id="2_globeview"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_bg"]
+bg_color = Color(0.06, 0.08, 0.11, 1)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_panel"]
+bg_color = Color(0.09, 0.12, 0.16, 0.95)
+border_width_right = 1
+border_color = Color(0.2, 0.28, 0.38, 0.6)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_card"]
+bg_color = Color(0.12, 0.16, 0.22, 0.85)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.25, 0.35, 0.48, 0.5)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[node name="PlanetEditor" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_editor")
+
+[node name="Background" type="Panel" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_bg")
+
+[node name="HBox" type="HBoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 0
+
+[node name="LeftSidebar" type="PanelContainer" parent="HBox"]
+custom_minimum_size = Vector2(460, 0)
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_panel")
+
+[node name="Scroll" type="ScrollContainer" parent="HBox/LeftSidebar"]
+layout_mode = 2
+horizontal_scroll_mode = 0
+
+[node name="Margin" type="MarginContainer" parent="HBox/LeftSidebar/Scroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/margin_left = 18
+theme_override_constants/margin_top = 18
+theme_override_constants/margin_right = 18
+theme_override_constants/margin_bottom = 18
+
+[node name="VBox" type="VBoxContainer" parent="HBox/LeftSidebar/Scroll/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="TitleBox" type="VBoxContainer" parent="HBox/LeftSidebar/Scroll/Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 2
+
+[node name="HeaderLabel" type="Label" parent="HBox/LeftSidebar/Scroll/Margin/VBox/TitleBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.9, 0.95, 1, 1)
+theme_override_font_sizes/font_size = 22
+text = "PLANET EDITOR"
+
+[node name="SubHeaderLabel" type="Label" parent="HBox/LeftSidebar/Scroll/Margin/VBox/TitleBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.45, 0.65, 0.85, 1)
+theme_override_font_sizes/font_size = 12
+text = "Terrain Geometry & Sea Level Datum Calibration"
+
+[node name="FolderSection" type="PanelContainer" parent="HBox/LeftSidebar/Scroll/Margin/VBox"]
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_card")
+
+[node name="M" type="MarginContainer" parent="HBox/LeftSidebar/Scroll/Margin/VBox/FolderSection"]
+layout_mode = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 10
+
+[node name="VB" type="VBoxContainer" parent="HBox/LeftSidebar/Scroll/Margin/VBox/FolderSection/M"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="SectionTitle" type="Label" parent="HBox/LeftSidebar/Scroll/Margin/VBox/FolderSection/M/VB"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.8, 0.88, 0.95, 1)
+theme_override_font_sizes/font_size = 14
+text = "Folder Selection & Discovery"
+
+[node name="PathBox" type="HBoxContainer" parent="HBox/LeftSidebar/Scroll/Margin/VBox/FolderSection/M/VB"]
+layout_mode = 2
+
+[node name="FolderLineEdit" type="LineEdit" parent="HBox/LeftSidebar/Scroll/Margin/VBox/FolderSection/M/VB/PathBox"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+placeholder_text = "Select planet directory..."
+
+[node name="BrowseButton" type="Button" parent="HBox/LeftSidebar/Scroll/Margin/VBox/FolderSection/M/VB/PathBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "📁 Browse..."
+
+[node name="QuickButtons" type="HBoxContainer" parent="HBox/LeftSidebar/Scroll/Margin/VBox/FolderSection/M/VB"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="QuickLabel" type="Label" parent="HBox/LeftSidebar/Scroll/Margin/VBox/FolderSection/M/VB/QuickButtons"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.5, 0.6, 0.7, 1)
+theme_override_font_sizes/font_size = 12
+text = "Presets:"
+
+[node name="QuickEarthButton" type="Button" parent="HBox/LeftSidebar/Scroll/Margin/VBox/FolderSection/M/VB/QuickButtons"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Earth Desktop"
+
+[node name="QuickA2Button" type="Button" parent="HBox/LeftSidebar/Scroll/Margin/VBox/FolderSection/M/VB/QuickButtons"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "A2 Desert"
+
+[node name="DiscoveryLabels" type="VBoxContainer" parent="HBox/LeftSidebar/Scroll/Margin/VBox/FolderSection/M/VB"]
+layout_mode = 2
+theme_override_constants/separation = 2
+
+[node name="SCFileLabel" type="Label" parent="HBox/LeftSidebar/Scroll/Margin/VBox/FolderSection/M/VB/DiscoveryLabels"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "SC Catalog: (None)"
+
+[node name="BumpFileLabel" type="Label" parent="HBox/LeftSidebar/Scroll/Margin/VBox/FolderSection/M/VB/DiscoveryLabels"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "Bump Map: (None)"
+
+[node name="BodyRow" type="HBoxContainer" parent="HBox/LeftSidebar/Scroll/Margin/VBox/FolderSection/M/VB"]
+layout_mode = 2
+
+[node name="BodyLabel" type="Label" parent="HBox/LeftSidebar/Scroll/Margin/VBox/FolderSection/M/VB/BodyRow"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+text = "Body:"
+
+[node name="BodyOptionButton" type="OptionButton" parent="HBox/LeftSidebar/Scroll/Margin/VBox/FolderSection/M/VB/BodyRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="BodyLineEdit" type="LineEdit" parent="HBox/LeftSidebar/Scroll/Margin/VBox/FolderSection/M/VB/BodyRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(90, 0)
+layout_mode = 2
+text = "Earth"
+placeholder_text = "Override"
+
+[node name="IngestPlanetButton" type="Button" parent="HBox/LeftSidebar/Scroll/Margin/VBox/FolderSection/M/VB"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 32)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.85, 1, 0.9, 1)
+text = "🔄 Ingest Planet & Generate Globe"
+
+[node name="MetricsSection" type="PanelContainer" parent="HBox/LeftSidebar/Scroll/Margin/VBox"]
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_card")
+
+[node name="M" type="MarginContainer" parent="HBox/LeftSidebar/Scroll/Margin/VBox/MetricsSection"]
+layout_mode = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 10
+
+[node name="VB" type="VBoxContainer" parent="HBox/LeftSidebar/Scroll/Margin/VBox/MetricsSection/M"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="MetricsTitle" type="Label" parent="HBox/LeftSidebar/Scroll/Margin/VBox/MetricsSection/M/VB"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.8, 0.88, 0.95, 1)
+theme_override_font_sizes/font_size = 14
+text = "Planet Metrics & Telemetry"
+
+[node name="Grid" type="GridContainer" parent="HBox/LeftSidebar/Scroll/Margin/VBox/MetricsSection/M/VB"]
+layout_mode = 2
+columns = 2
+
+[node name="PlanetNameLabel" type="Label" parent="HBox/LeftSidebar/Scroll/Margin/VBox/MetricsSection/M/VB/Grid"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.7, 0.85, 1, 1)
+theme_override_font_sizes/font_size = 13
+text = "Body: EARTH"
+
+[node name="RadiusLabel" type="Label" parent="HBox/LeftSidebar/Scroll/Margin/VBox/MetricsSection/M/VB/Grid"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.7, 0.85, 1, 1)
+theme_override_font_sizes/font_size = 13
+text = "Radius: 6378.1 km"
+
+[node name="TrianglesLabel" type="Label" parent="HBox/LeftSidebar/Scroll/Margin/VBox/MetricsSection/M/VB/Grid"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.7, 0.85, 1, 1)
+theme_override_font_sizes/font_size = 13
+text = "L2 Triangles: ~118,580"
+
+[node name="BalanceLabel" type="Label" parent="HBox/LeftSidebar/Scroll/Margin/VBox/MetricsSection/M/VB"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.4, 0.9, 0.85, 1)
+theme_override_font_sizes/font_size = 13
+text = "Surface Balance: 72.1% Ocean | 27.9% Land"
+
+[node name="ToggleGridButton" type="Button" parent="HBox/LeftSidebar/Scroll/Margin/VBox/MetricsSection/M/VB"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 30)
+layout_mode = 2
+text = "100km Grid: OFF"
+
+[node name="SeaLevelSection" type="PanelContainer" parent="HBox/LeftSidebar/Scroll/Margin/VBox"]
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_card")
+
+[node name="M" type="MarginContainer" parent="HBox/LeftSidebar/Scroll/Margin/VBox/SeaLevelSection"]
+layout_mode = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 10
+
+[node name="VB" type="VBoxContainer" parent="HBox/LeftSidebar/Scroll/Margin/VBox/SeaLevelSection/M"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="SeaTitle" type="Label" parent="HBox/LeftSidebar/Scroll/Margin/VBox/SeaLevelSection/M/VB"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.8, 0.88, 0.95, 1)
+theme_override_font_sizes/font_size = 14
+text = "Sea Level Datum Calibration (5 Decimals)"
+
+[node name="SliderRow" type="HBoxContainer" parent="HBox/LeftSidebar/Scroll/Margin/VBox/SeaLevelSection/M/VB"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="SeaSlider" type="HSlider" parent="HBox/LeftSidebar/Scroll/Margin/VBox/SeaLevelSection/M/VB/SliderRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+max_value = 1.0
+step = 0.00001
+value = 0.559
+
+[node name="ValueDisplayButton" type="Button" parent="HBox/LeftSidebar/Scroll/Margin/VBox/SeaLevelSection/M/VB/SliderRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(96, 0)
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+text = "[ 0.55900 ]"
+
+[node name="ValueLineEdit" type="LineEdit" parent="HBox/LeftSidebar/Scroll/Margin/VBox/SeaLevelSection/M/VB/SliderRow"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(96, 0)
+layout_mode = 2
+text = "0.55900"
+alignment = 1
+
+[node name="StepRow" type="HBoxContainer" parent="HBox/LeftSidebar/Scroll/Margin/VBox/SeaLevelSection/M/VB"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="MinusStepButton" type="Button" parent="HBox/LeftSidebar/Scroll/Margin/VBox/SeaLevelSection/M/VB/StepRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(50, 0)
+layout_mode = 2
+text = "- 1m"
+
+[node name="PlusStepButton" type="Button" parent="HBox/LeftSidebar/Scroll/Margin/VBox/SeaLevelSection/M/VB/StepRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(50, 0)
+layout_mode = 2
+text = "+ 1m"
+
+[node name="SCDefaultButton" type="Button" parent="HBox/LeftSidebar/Scroll/Margin/VBox/SeaLevelSection/M/VB/StepRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Reset SC Default"
+
+[node name="CommitSeaLevelButton" type="Button" parent="HBox/LeftSidebar/Scroll/Margin/VBox/SeaLevelSection/M/VB"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+text = "⚓ Commit Sea Level (0.55900)"
+
+[node name="ConfigSection" type="VBoxContainer" parent="HBox/LeftSidebar/Scroll/Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="SaveConfigButton" type="Button" parent="HBox/LeftSidebar/Scroll/Margin/VBox/ConfigSection"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+text = "💾 Save Planet Config..."
+
+[node name="LoadConfigButton" type="Button" parent="HBox/LeftSidebar/Scroll/Margin/VBox/ConfigSection"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 32)
+layout_mode = 2
+text = "📂 Load Planet Config..."
+
+[node name="BackToMenuButton" type="Button" parent="HBox/LeftSidebar/Scroll/Margin/VBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+text = "⬅ Back to Main Menu"
+
+[node name="StatusToastLabel" type="Label" parent="HBox/LeftSidebar/Scroll/Margin/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.4, 0.9, 0.5, 1)
+theme_override_font_sizes/font_size = 13
+autowrap_mode = 2
+
+[node name="GlobeViewportContainer" type="SubViewportContainer" parent="HBox"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+stretch = true
+
+[node name="GlobeSubViewport" type="SubViewport" parent="HBox/GlobeViewportContainer"]
+unique_name_in_owner = true
+own_world_3d = true
+handle_input_locally = false
+size = Vector2i(1460, 1080)
+render_target_update_mode = 4
+
+[node name="PlanetTest" parent="HBox/GlobeViewportContainer/GlobeSubViewport" instance=ExtResource("2_globeview")]

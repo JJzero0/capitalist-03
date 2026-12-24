@@ -1,0 +1,495 @@
+[gd_scene format=3 uid="uid://bv5e3u8w2j4ne"]
+
+[ext_resource type="Script" path="res://UI/Campaign-Tutorial/NeolithicEra.gd" id="1_neolithic"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_bg"]
+bg_color = Color(0.05, 0.07, 0.09, 1)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_panel"]
+bg_color = Color(0.09, 0.12, 0.16, 0.95)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.2, 0.3, 0.42, 0.7)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_card"]
+bg_color = Color(0.12, 0.16, 0.21, 0.8)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.22, 0.32, 0.45, 0.5)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[node name="NeolithicEra" type="Control" unique_id=2083921101]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_neolithic")
+
+[node name="Background" type="Panel" parent="." unique_id=987123456]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_bg")
+
+[node name="Margin" type="MarginContainer" parent="." unique_id=129837465]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 32
+theme_override_constants/margin_top = 24
+theme_override_constants/margin_right = 32
+theme_override_constants/margin_bottom = 24
+
+[node name="MainLayout" type="VBoxContainer" parent="Margin" unique_id=564738291]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="TopHeader" type="HBoxContainer" parent="Margin/MainLayout" unique_id=345678912]
+layout_mode = 2
+theme_override_constants/separation = 20
+
+[node name="TitleBox" type="VBoxContainer" parent="Margin/MainLayout/TopHeader" unique_id=456789123]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="ScenarioTitle" type="Label" parent="Margin/MainLayout/TopHeader/TitleBox" unique_id=567891234]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.92, 0.96, 1, 1)
+theme_override_font_sizes/font_size = 24
+text = "01 NEOLITHIC ERA: THE OAK FOOTHILLS"
+
+[node name="ScenarioSubtitle" type="Label" parent="Margin/MainLayout/TopHeader/TitleBox" unique_id=678912345]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.5, 0.7, 0.9, 1)
+theme_override_font_sizes/font_size = 13
+text = "The Mediterranean Oak-Pistachio Belt | Year 00025 of the Human Era (~9975 BCE)"
+
+[node name="DateBox" type="VBoxContainer" parent="Margin/MainLayout/TopHeader" unique_id=789123456]
+layout_mode = 2
+alignment = 2
+
+[node name="DateLabel" type="Label" parent="Margin/MainLayout/TopHeader/DateBox" unique_id=891234567]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.4, 0.95, 0.6, 1)
+theme_override_font_sizes/font_size = 18
+text = "Date: 01/10/00025 HE"
+horizontal_alignment = 2
+
+[node name="SeasonLabel" type="Label" parent="Margin/MainLayout/TopHeader/DateBox" unique_id=912345678]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.85, 0.85, 0.5, 1)
+theme_override_font_sizes/font_size = 13
+text = "Season: Late Autumn"
+horizontal_alignment = 2
+
+[node name="WeatherLabel" type="Label" parent="Margin/MainLayout/TopHeader/DateBox" unique_id=123456780]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.6, 0.75, 0.9, 1)
+theme_override_font_sizes/font_size = 12
+text = "Weather: Chilly Autumn Breeze"
+horizontal_alignment = 2
+
+[node name="ExitToMenuBtn" type="Button" parent="Margin/MainLayout/TopHeader" unique_id=234567890]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(130, 36)
+layout_mode = 2
+size_flags_vertical = 4
+text = "Main Menu"
+
+[node name="HSeparator" type="HSeparator" parent="Margin/MainLayout" unique_id=345678901]
+layout_mode = 2
+
+[node name="Columns" type="HBoxContainer" parent="Margin/MainLayout" unique_id=456789012]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 18
+
+[node name="LeftCol" type="VBoxContainer" parent="Margin/MainLayout/Columns" unique_id=567890123]
+custom_minimum_size = Vector2(480, 0)
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="ClanCard" type="PanelContainer" parent="Margin/MainLayout/Columns/LeftCol" unique_id=678901234]
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_card")
+
+[node name="M" type="MarginContainer" parent="Margin/MainLayout/Columns/LeftCol/ClanCard" unique_id=789012345]
+layout_mode = 2
+theme_override_constants/margin_left = 16
+theme_override_constants/margin_top = 14
+theme_override_constants/margin_right = 16
+theme_override_constants/margin_bottom = 14
+
+[node name="VB" type="VBoxContainer" parent="Margin/MainLayout/Columns/LeftCol/ClanCard/M" unique_id=890123456]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="ClanHeader" type="HBoxContainer" parent="Margin/MainLayout/Columns/LeftCol/ClanCard/M/VB" unique_id=901234567]
+layout_mode = 2
+
+[node name="PopLabel" type="Label" parent="Margin/MainLayout/Columns/LeftCol/ClanCard/M/VB/ClanHeader" unique_id=123456791]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.9, 0.95, 1, 1)
+theme_override_font_sizes/font_size = 16
+text = "Clan Souls: 26"
+
+[node name="DemographicsLabel" type="Label" parent="Margin/MainLayout/Columns/LeftCol/ClanCard/M/VB" unique_id=234567892]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.65, 0.75, 0.85, 1)
+theme_override_font_sizes/font_size = 12
+text = "Clan Roster: 18 Adults | 4 Elders | 4 Children"
+
+[node name="BrakStatusLabel" type="Label" parent="Margin/MainLayout/Columns/LeftCol/ClanCard/M/VB" unique_id=345678903]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.4, 0.8, 1, 1)
+theme_override_font_sizes/font_size = 12
+text = "Status: Brak leads the hunting pack. Urging migration south."
+autowrap_mode = 2
+
+[node name="InventoryCard" type="PanelContainer" parent="Margin/MainLayout/Columns/LeftCol" unique_id=456789014]
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_card")
+
+[node name="M" type="MarginContainer" parent="Margin/MainLayout/Columns/LeftCol/InventoryCard" unique_id=567890125]
+layout_mode = 2
+theme_override_constants/margin_left = 16
+theme_override_constants/margin_top = 14
+theme_override_constants/margin_right = 16
+theme_override_constants/margin_bottom = 14
+
+[node name="VB" type="VBoxContainer" parent="Margin/MainLayout/Columns/LeftCol/InventoryCard/M" unique_id=678901236]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="InvTitle" type="Label" parent="Margin/MainLayout/Columns/LeftCol/InventoryCard/M/VB" unique_id=789012347]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.9, 0.95, 1, 1)
+theme_override_font_sizes/font_size = 15
+text = "CAMP PANTRY & LOGISTICS"
+
+[node name="WeightLabel" type="Label" parent="Margin/MainLayout/Columns/LeftCol/InventoryCard/M/VB" unique_id=890123458]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.8, 0.9, 1, 1)
+theme_override_font_sizes/font_size = 12
+text = "Clan Weight: 185 kg / 240 kg Max Nomadic Capacity"
+
+[node name="WeightBar" type="ProgressBar" parent="Margin/MainLayout/Columns/LeftCol/InventoryCard/M/VB" unique_id=901234569]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 10)
+layout_mode = 2
+max_value = 240.0
+value = 185.0
+show_percentage = false
+
+[node name="HSep" type="HSeparator" parent="Margin/MainLayout/Columns/LeftCol/InventoryCard/M/VB" unique_id=123456792]
+layout_mode = 2
+
+[node name="FreshMeatLabel" type="Label" parent="Margin/MainLayout/Columns/LeftCol/InventoryCard/M/VB" unique_id=234567893]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+text = "Fresh Meat: 28 kg (Spoils in 2 days)"
+
+[node name="SmokedMeatLabel" type="Label" parent="Margin/MainLayout/Columns/LeftCol/InventoryCard/M/VB" unique_id=345678904]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+text = "Smoked Meat: 14 kg (Spoils in 7 days)"
+
+[node name="GrainLabel" type="Label" parent="Margin/MainLayout/Columns/LeftCol/InventoryCard/M/VB" unique_id=456789015]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+text = "Wild Emmer Grain: 95 kg (Dry, inedible raw)"
+
+[node name="FlourLabel" type="Label" parent="Margin/MainLayout/Columns/LeftCol/InventoryCard/M/VB" unique_id=567890126]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+text = "Ground Flour / Meal: 12 kg (Ready to eat)"
+
+[node name="FirewoodLabel" type="Label" parent="Margin/MainLayout/Columns/LeftCol/InventoryCard/M/VB" unique_id=678901237]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+text = "Firewood: 45 kg"
+
+[node name="WorkersCard" type="PanelContainer" parent="Margin/MainLayout/Columns/LeftCol" unique_id=789012348]
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_card")
+
+[node name="M" type="MarginContainer" parent="Margin/MainLayout/Columns/LeftCol/WorkersCard" unique_id=890123459]
+layout_mode = 2
+theme_override_constants/margin_left = 16
+theme_override_constants/margin_top = 14
+theme_override_constants/margin_right = 16
+theme_override_constants/margin_bottom = 14
+
+[node name="VB" type="VBoxContainer" parent="Margin/MainLayout/Columns/LeftCol/WorkersCard/M" unique_id=901234570]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="WorkersHeader" type="HBoxContainer" parent="Margin/MainLayout/Columns/LeftCol/WorkersCard/M/VB" unique_id=123456793]
+layout_mode = 2
+
+[node name="WorkersTitle" type="Label" parent="Margin/MainLayout/Columns/LeftCol/WorkersCard/M/VB/WorkersHeader" unique_id=234567894]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.9, 0.95, 1, 1)
+theme_override_font_sizes/font_size = 15
+text = "DAILY LABOR ALLOCATION"
+
+[node name="AvailableWorkersLabel" type="Label" parent="Margin/MainLayout/Columns/LeftCol/WorkersCard/M/VB/WorkersHeader" unique_id=345678905]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.4, 0.8, 1, 1)
+theme_override_font_sizes/font_size = 12
+text = "Assigned: 18 / 18 Adults"
+
+[node name="HuntersRow" type="HBoxContainer" parent="Margin/MainLayout/Columns/LeftCol/WorkersCard/M/VB" unique_id=456789016]
+layout_mode = 2
+
+[node name="Label" type="Label" parent="Margin/MainLayout/Columns/LeftCol/WorkersCard/M/VB/HuntersRow" unique_id=567890127]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "🏹 Hunters (Meat & Hides)"
+
+[node name="HuntersMinus" type="Button" parent="Margin/MainLayout/Columns/LeftCol/WorkersCard/M/VB/HuntersRow" unique_id=678901238]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(28, 28)
+layout_mode = 2
+text = "-"
+
+[node name="HuntersValLabel" type="Label" parent="Margin/MainLayout/Columns/LeftCol/WorkersCard/M/VB/HuntersRow" unique_id=789012349]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(32, 0)
+layout_mode = 2
+text = "8"
+horizontal_alignment = 1
+
+[node name="HuntersPlus" type="Button" parent="Margin/MainLayout/Columns/LeftCol/WorkersCard/M/VB/HuntersRow" unique_id=890123460]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(28, 28)
+layout_mode = 2
+text = "+"
+
+[node name="GatherersRow" type="HBoxContainer" parent="Margin/MainLayout/Columns/LeftCol/WorkersCard/M/VB" unique_id=901234571]
+layout_mode = 2
+
+[node name="Label" type="Label" parent="Margin/MainLayout/Columns/LeftCol/WorkersCard/M/VB/GatherersRow" unique_id=123456794]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "🌾 Gatherers (Grain & Acorns)"
+
+[node name="GatherersMinus" type="Button" parent="Margin/MainLayout/Columns/LeftCol/WorkersCard/M/VB/GatherersRow" unique_id=234567895]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(28, 28)
+layout_mode = 2
+text = "-"
+
+[node name="GatherersValLabel" type="Label" parent="Margin/MainLayout/Columns/LeftCol/WorkersCard/M/VB/GatherersRow" unique_id=345678906]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(32, 0)
+layout_mode = 2
+text = "6"
+horizontal_alignment = 1
+
+[node name="GatherersPlus" type="Button" parent="Margin/MainLayout/Columns/LeftCol/WorkersCard/M/VB/GatherersRow" unique_id=456789017]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(28, 28)
+layout_mode = 2
+text = "+"
+
+[node name="GrindersRow" type="HBoxContainer" parent="Margin/MainLayout/Columns/LeftCol/WorkersCard/M/VB" unique_id=567890128]
+layout_mode = 2
+
+[node name="Label" type="Label" parent="Margin/MainLayout/Columns/LeftCol/WorkersCard/M/VB/GrindersRow" unique_id=678901239]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "🥣 Grinders (Crushing Seed)"
+
+[node name="GrindersMinus" type="Button" parent="Margin/MainLayout/Columns/LeftCol/WorkersCard/M/VB/GrindersRow" unique_id=789012350]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(28, 28)
+layout_mode = 2
+text = "-"
+
+[node name="GrindersValLabel" type="Label" parent="Margin/MainLayout/Columns/LeftCol/WorkersCard/M/VB/GrindersRow" unique_id=890123461]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(32, 0)
+layout_mode = 2
+text = "2"
+horizontal_alignment = 1
+
+[node name="GrindersPlus" type="Button" parent="Margin/MainLayout/Columns/LeftCol/WorkersCard/M/VB/GrindersRow" unique_id=901234572]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(28, 28)
+layout_mode = 2
+text = "+"
+
+[node name="WoodcuttersRow" type="HBoxContainer" parent="Margin/MainLayout/Columns/LeftCol/WorkersCard/M/VB" unique_id=123456795]
+layout_mode = 2
+
+[node name="Label" type="Label" parent="Margin/MainLayout/Columns/LeftCol/WorkersCard/M/VB/WoodcuttersRow" unique_id=234567896]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "🪵 Woodcutters (Camp Firewood)"
+
+[node name="WoodcuttersMinus" type="Button" parent="Margin/MainLayout/Columns/LeftCol/WorkersCard/M/VB/WoodcuttersRow" unique_id=345678907]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(28, 28)
+layout_mode = 2
+text = "-"
+
+[node name="WoodcuttersValLabel" type="Label" parent="Margin/MainLayout/Columns/LeftCol/WorkersCard/M/VB/WoodcuttersRow" unique_id=456789018]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(32, 0)
+layout_mode = 2
+text = "2"
+horizontal_alignment = 1
+
+[node name="WoodcuttersPlus" type="Button" parent="Margin/MainLayout/Columns/LeftCol/WorkersCard/M/VB/WoodcuttersRow" unique_id=567890129]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(28, 28)
+layout_mode = 2
+text = "+"
+
+[node name="RightCol" type="VBoxContainer" parent="Margin/MainLayout/Columns" unique_id=678901240]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 14
+
+[node name="TechCard" type="PanelContainer" parent="Margin/MainLayout/Columns/RightCol" unique_id=789012351]
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_card")
+
+[node name="M" type="MarginContainer" parent="Margin/MainLayout/Columns/RightCol/TechCard" unique_id=890123462]
+layout_mode = 2
+theme_override_constants/margin_left = 16
+theme_override_constants/margin_top = 14
+theme_override_constants/margin_right = 16
+theme_override_constants/margin_bottom = 14
+
+[node name="VB" type="VBoxContainer" parent="Margin/MainLayout/Columns/RightCol/TechCard/M" unique_id=901234573]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="TechTitle" type="Label" parent="Margin/MainLayout/Columns/RightCol/TechCard/M/VB" unique_id=123456796]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.9, 0.95, 1, 1)
+theme_override_font_sizes/font_size = 15
+text = "CAMP IMPROVEMENTS & INVENTIONS"
+
+[node name="TechButtons" type="HBoxContainer" parent="Margin/MainLayout/Columns/RightCol/TechCard/M/VB" unique_id=234567897]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="SmokeRackBtn" type="Button" parent="Margin/MainLayout/Columns/RightCol/TechCard/M/VB/TechButtons" unique_id=345678908]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Build Smoke Rack (10 kg wood)"
+
+[node name="BasaltQuernBtn" type="Button" parent="Margin/MainLayout/Columns/RightCol/TechCard/M/VB/TechButtons" unique_id=456789019]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Carve Basalt Quern (45 kg)"
+
+[node name="StoragePitBtn" type="Button" parent="Margin/MainLayout/Columns/RightCol/TechCard/M/VB/TechButtons" unique_id=567890130]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Dig Storage Pit (Rainproof)"
+
+[node name="LogCard" type="PanelContainer" parent="Margin/MainLayout/Columns/RightCol" unique_id=678901241]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_styles/panel = SubResource("StyleBoxFlat_card")
+
+[node name="M" type="MarginContainer" parent="Margin/MainLayout/Columns/RightCol/LogCard" unique_id=789012352]
+layout_mode = 2
+theme_override_constants/margin_left = 16
+theme_override_constants/margin_top = 14
+theme_override_constants/margin_right = 16
+theme_override_constants/margin_bottom = 14
+
+[node name="VB" type="VBoxContainer" parent="Margin/MainLayout/Columns/RightCol/LogCard/M" unique_id=890123463]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="LogTitle" type="Label" parent="Margin/MainLayout/Columns/RightCol/LogCard/M/VB" unique_id=901234574]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.9, 0.95, 1, 1)
+theme_override_font_sizes/font_size = 15
+text = "CLAN CHRONICLE & EVENTS"
+
+[node name="EventLog" type="RichTextLabel" parent="Margin/MainLayout/Columns/RightCol/LogCard/M/VB" unique_id=123456797]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+bbcode_enabled = true
+scroll_following = true
+
+[node name="ActionsCard" type="PanelContainer" parent="Margin/MainLayout" unique_id=234567898]
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_panel")
+
+[node name="M" type="MarginContainer" parent="Margin/MainLayout/ActionsCard" unique_id=345678909]
+layout_mode = 2
+theme_override_constants/margin_left = 16
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 16
+theme_override_constants/margin_bottom = 12
+
+[node name="ActionButtons" type="HBoxContainer" parent="Margin/MainLayout/ActionsCard/M" unique_id=456789020]
+layout_mode = 2
+theme_override_constants/separation = 20
+
+[node name="AdvanceDayBtn" type="Button" parent="Margin/MainLayout/ActionsCard/M/ActionButtons" unique_id=567890131]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.9, 1, 0.9, 1)
+theme_override_font_sizes/font_size = 16
+text = "⏩ Advance 1 Day (Space)"
+
+[node name="MigrateBtn" type="Button" parent="Margin/MainLayout/ActionsCard/M/ActionButtons" unique_id=678901242]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(1, 0.85, 0.6, 1)
+theme_override_font_sizes/font_size = 16
+text = "🏃 Migrate Camp (Traditional Nomad Way)"

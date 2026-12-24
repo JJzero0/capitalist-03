@@ -1,0 +1,143 @@
+[gd_scene format=3 uid="uid://bbbht2dxl38me"]
+
+[ext_resource type="Script" uid="uid://cy4d0ux57jhyv" path="res://UI/Components/clock.gd" id="1_2nu5c"]
+[ext_resource type="Texture2D" uid="uid://bwajlvs1oijuf" path="res://assets/Clock_background.png" id="2_j0l7x"]
+
+[sub_resource type="CanvasItemMaterial" id="CanvasItemMaterial_ik47v"]
+
+[sub_resource type="Theme" id="Theme_j0l7x"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_ik47v"]
+bg_color = Color(0.5128452, 0.45253986, 0.37200227, 1)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+
+[sub_resource type="Theme" id="Theme_ik47v"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_j0l7x"]
+bg_color = Color(0.30409876, 0.20481926, 0.1435858, 1)
+
+[sub_resource type="ButtonGroup" id="ButtonGroup_2nu5c"]
+
+[node name="Clock_control" type="Control" unique_id=1161593649]
+material = SubResource("CanvasItemMaterial_ik47v")
+custom_minimum_size = Vector2(220, 290)
+layout_mode = 3
+anchors_preset = 0
+offset_right = 200.0
+offset_bottom = 270.0
+size_flags_horizontal = 3
+theme = SubResource("Theme_j0l7x")
+theme_type_variation = &"xz"
+script = ExtResource("1_2nu5c")
+
+[node name="Panel" type="Panel" parent="." unique_id=1143765640]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_ik47v")
+
+[node name="VBoxContainer" type="VBoxContainer" parent="." unique_id=405621961]
+layout_mode = 0
+offset_left = 5.0
+offset_top = 5.0
+offset_right = 213.0
+offset_bottom = 274.0
+alignment = 1
+
+[node name="Clock_background" type="TextureRect" parent="VBoxContainer" unique_id=12781381]
+custom_minimum_size = Vector2(200, 200)
+layout_mode = 2
+texture = ExtResource("2_j0l7x")
+expand_mode = 3
+
+[node name="Hours" type="ColorRect" parent="VBoxContainer/Clock_background" unique_id=1823406069]
+layout_mode = 0
+offset_left = 102.0
+offset_top = 45.0
+offset_right = 106.0
+offset_bottom = 105.0
+pivot_offset = Vector2(2, 55)
+color = Color(0.2159017, 0.21590173, 0.2159017, 1)
+
+[node name="Minutes" type="ColorRect" parent="VBoxContainer/Clock_background" unique_id=2076908007]
+layout_mode = 0
+offset_left = 102.0
+offset_top = 20.0
+offset_right = 106.0
+offset_bottom = 110.0
+pivot_offset = Vector2(2, 80)
+color = Color(0.2159017, 0.21590173, 0.2159017, 1)
+
+[node name="Date_n_Warp_Container" type="HBoxContainer" parent="VBoxContainer" unique_id=1160614714]
+layout_mode = 2
+
+[node name="displayDate" type="Label" parent="VBoxContainer/Date_n_Warp_Container" unique_id=209137873]
+custom_minimum_size = Vector2(153, 30)
+layout_mode = 2
+size_flags_horizontal = 0
+theme = SubResource("Theme_ik47v")
+theme_override_font_sizes/font_size = 20
+theme_override_styles/normal = SubResource("StyleBoxFlat_j0l7x")
+text = "30.01.00025"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Warp" type="Button" parent="VBoxContainer/Date_n_Warp_Container" unique_id=1016371971]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Warp"
+
+[node name="SpeedContainer" type="HBoxContainer" parent="VBoxContainer" unique_id=1955800683]
+custom_minimum_size = Vector2(0, 30)
+layout_mode = 2
+size_flags_horizontal = 4
+
+[node name="speed1" type="Button" parent="VBoxContainer/SpeedContainer" unique_id=1324171488]
+custom_minimum_size = Vector2(25, 0)
+layout_mode = 2
+toggle_mode = true
+button_group = SubResource("ButtonGroup_2nu5c")
+text = "1"
+
+[node name="speed2" type="Button" parent="VBoxContainer/SpeedContainer" unique_id=1200386229]
+custom_minimum_size = Vector2(25, 0)
+layout_mode = 2
+toggle_mode = true
+button_group = SubResource("ButtonGroup_2nu5c")
+text = "3
+"
+
+[node name="speed3" type="Button" parent="VBoxContainer/SpeedContainer" unique_id=298898362]
+custom_minimum_size = Vector2(25, 0)
+layout_mode = 2
+toggle_mode = true
+button_group = SubResource("ButtonGroup_2nu5c")
+text = "7"
+
+[node name="speed4" type="Button" parent="VBoxContainer/SpeedContainer" unique_id=720803563]
+custom_minimum_size = Vector2(25, 0)
+layout_mode = 2
+toggle_mode = true
+button_group = SubResource("ButtonGroup_2nu5c")
+text = "14"
+
+[node name="speed5" type="Button" parent="VBoxContainer/SpeedContainer" unique_id=1761330077]
+custom_minimum_size = Vector2(25, 0)
+layout_mode = 2
+toggle_mode = true
+button_group = SubResource("ButtonGroup_2nu5c")
+text = " 30 "
+
+[node name="speed0" type="Button" parent="VBoxContainer/SpeedContainer" unique_id=690206155]
+custom_minimum_size = Vector2(50, 0)
+layout_mode = 2
+size_flags_horizontal = 2
+toggle_mode = true
+button_group = SubResource("ButtonGroup_2nu5c")
+text = "STOP"

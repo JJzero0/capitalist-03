@@ -1,0 +1,31 @@
+[gd_scene format=3 uid="uid://cf3j27xviq861"]
+
+[ext_resource type="Script" path="res://src/globe/PlanetRendererScript.cpp" id="1_altc0"]
+[ext_resource type="Script" uid="uid://ce441jvto1sqn" path="res://UI/Components/Maps_scenes/Globe_scenes/OrbitCamera.gd" id="2_csx2g"]
+[ext_resource type="Script" uid="uid://dtvjkn5qifr10" path="res://UI/Components/Maps_scenes/Globe_scenes/StarField.gd" id="3_altc0"]
+
+[sub_resource type="Environment" id="Environment_4smtp"]
+background_energy_multiplier = 0.0
+
+[node name="PlanetTest" type="Node3D" unique_id=1048481657]
+
+[node name="Planet" type="MeshInstance3D" parent="." unique_id=1916008910]
+script = ExtResource("1_altc0")
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="." unique_id=1732631278]
+transform = Transform3D(0.81915206, -0.32898995, 0.46984634, 0, 0.81915206, 0.57357645, -0.57357645, -0.46984634, 0.6710101, 0, 0, 0)
+
+[node name="Camera3D" type="Camera3D" parent="." unique_id=1268511444 node_paths=PackedStringArray("target", "light")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 20000)
+current = true
+far = 100000.0
+script = ExtResource("2_csx2g")
+target = NodePath("../Planet")
+light = NodePath("../DirectionalLight3D")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=1721507673]
+environment = SubResource("Environment_4smtp")
+
+[node name="StarField" type="MultiMeshInstance3D" parent="." unique_id=398760503]
+script = ExtResource("3_altc0")
+radius = 80000.0

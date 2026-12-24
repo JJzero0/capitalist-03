@@ -1,0 +1,32 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://UI/Components/Portrait/PortraitView.gd" id="1_script"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_frame"]
+bg_color = Color(0.105882, 0.12549, 0.160784, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.282353, 0.341176, 0.439216, 1)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[node name="PortraitView" type="AspectRatioContainer"]
+custom_minimum_size = Vector2(140, 180)
+ratio = 0.777778
+script = ExtResource("1_script")
+
+[node name="FramePanel" type="PanelContainer" parent="."]
+clip_contents = true
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_frame")
+
+[node name="PortraitTextureRect" type="TextureRect" parent="FramePanel"]
+unique_name_in_owner = true
+texture_filter = 4
+layout_mode = 2
+expand_mode = 1
+stretch_mode = 5

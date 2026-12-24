@@ -1,0 +1,17 @@
+[gd_resource type="ShaderMaterial" load_steps=2 format=3 uid="uid://b8d9k3q1s7v2m"]
+
+[ext_resource type="Shader" path="res://UI/Shaders/UniversalEdgePostProcess.gdshader" id="1_post"]
+
+[resource]
+shader = ExtResource("1_post")
+shader_parameter/selection_color = Color(1, 1, 1, 1)
+shader_parameter/line_thickness_px = 4.0
+shader_parameter/glow_intensity = 2.0
+shader_parameter/glow_radius_px = 7.0
+shader_parameter/min_brightness = 0.65
+shader_parameter/max_saturation = 0.22
+shader_parameter/hdr_threshold = 1.05
+shader_parameter/pulse_enabled = true
+shader_parameter/pulse_period_sec = 2.0
+shader_parameter/pulse_min_factor = 0.65
+shader_parameter/pulse_max_factor = 1.45

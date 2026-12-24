@@ -1,0 +1,44 @@
+[gd_scene format=3 uid="uid://fjd34ylrdc2o"]
+
+[ext_resource type="Script" uid="uid://dlrsiquy2e07u" path="res://UI/Components/WarpWindow.gd" id="1_603np"]
+
+[node name="WarpWindow" type="Control" unique_id=599131987]
+custom_minimum_size = Vector2(200, 100)
+layout_mode = 3
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_603np")
+
+[node name="BackPanel" type="Panel" parent="." unique_id=1946587401]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="VBoxContainer" type="VBoxContainer" parent="." unique_id=1484939175]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="DaysInput" type="LineEdit" parent="VBoxContainer" unique_id=1464185612]
+custom_minimum_size = Vector2(0, 30)
+layout_mode = 2
+placeholder_text = "Days to warp:"
+
+[node name="ConfirmButton" type="Button" parent="VBoxContainer" unique_id=347458256]
+layout_mode = 2
+text = "Confirm"
+
+[node name="CancelButton" type="Button" parent="VBoxContainer" unique_id=478231032]
+layout_mode = 2
+text = "Cancel"

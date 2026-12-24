@@ -1,0 +1,297 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://UI/Menus/CharacterEditor.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://UI/Components/Portrait/PortraitView.tscn" id="2_portrait"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_panel"]
+content_margin_left = 14.0
+content_margin_top = 12.0
+content_margin_right = 14.0
+content_margin_bottom = 12.0
+bg_color = Color(0.0862745, 0.105882, 0.141176, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.184314, 0.223529, 0.290196, 1)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[node name="CharacterEditor" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_script")
+
+[node name="Background" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.0509804, 0.0666667, 0.0901961, 1)
+
+[node name="RootMargin" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = -1
+anchor_right = 0.55
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 10
+theme_override_constants/margin_bottom = 12
+
+[node name="MainVBox" type="VBoxContainer" parent="RootMargin"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="HeaderBar" type="HBoxContainer" parent="RootMargin/MainVBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="BackToMenuButton" type="Button" parent="RootMargin/MainVBox/HeaderBar"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(140, 32)
+layout_mode = 2
+text = "< Back to Menu"
+
+[node name="TitleLabel" type="Label" parent="RootMargin/MainVBox/HeaderBar"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+text = "CHARACTER PORTRAIT EDITOR"
+
+[node name="SubtitleLabel" type="Label" parent="RootMargin/MainVBox/HeaderBar"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.55, 0.62, 0.72, 1)
+theme_override_font_sizes/font_size = 12
+text = "3.5 x 4.5  |  Lorelei CC0 (Non-AI)"
+horizontal_alignment = 2
+vertical_alignment = 1
+
+[node name="ContentHBox" type="HBoxContainer" parent="RootMargin/MainVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 10
+
+[node name="LeftPanel" type="PanelContainer" parent="RootMargin/MainVBox/ContentHBox"]
+custom_minimum_size = Vector2(408, 0)
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_panel")
+
+[node name="LeftScroll" type="ScrollContainer" parent="RootMargin/MainVBox/ContentHBox/LeftPanel"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="LeftVBox" type="VBoxContainer" parent="RootMargin/MainVBox/ContentHBox/LeftPanel/LeftScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 8
+
+[node name="PreviewRow" type="HBoxContainer" parent="RootMargin/MainVBox/ContentHBox/LeftPanel/LeftScroll/LeftVBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+alignment = 0
+
+[node name="MainPortraitView" parent="RootMargin/MainVBox/ContentHBox/LeftPanel/LeftScroll/LeftVBox/PreviewRow" instance=ExtResource("2_portrait")]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(273, 351)
+layout_mode = 2
+size_flags_horizontal = 0
+size_flags_vertical = 0
+alignment_horizontal = 0
+alignment_vertical = 0
+svg_scale = 0.75
+
+[node name="SidePreviewVBox" type="VBoxContainer" parent="RootMargin/MainVBox/ContentHBox/LeftPanel/LeftScroll/LeftVBox/PreviewRow"]
+custom_minimum_size = Vector2(115, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 0
+theme_override_constants/separation = 5
+alignment = 0
+
+[node name="MiniLabel" type="Label" parent="RootMargin/MainVBox/ContentHBox/LeftPanel/LeftScroll/LeftVBox/PreviewRow/SidePreviewVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.6, 0.68, 0.78, 1)
+theme_override_font_sizes/font_size = 11
+text = "HUD Scale"
+horizontal_alignment = 1
+
+[node name="MiniPortraitView" parent="RootMargin/MainVBox/ContentHBox/LeftPanel/LeftScroll/LeftVBox/PreviewRow/SidePreviewVBox" instance=ExtResource("2_portrait")]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(70, 90)
+layout_mode = 2
+size_flags_horizontal = 4
+size_flags_vertical = 0
+alignment_vertical = 0
+svg_scale = 0.25
+
+[node name="FormatBadgeLabel" type="Label" parent="RootMargin/MainVBox/ContentHBox/LeftPanel/LeftScroll/LeftVBox/PreviewRow/SidePreviewVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.48, 0.56, 0.66, 1)
+theme_override_font_sizes/font_size = 10
+text = "3.5 x 4.5"
+horizontal_alignment = 1
+
+[node name="RecapSeparator" type="HSeparator" parent="RootMargin/MainVBox/ContentHBox/LeftPanel/LeftScroll/LeftVBox/PreviewRow/SidePreviewVBox"]
+layout_mode = 2
+
+[node name="RecapLabel" type="Label" parent="RootMargin/MainVBox/ContentHBox/LeftPanel/LeftScroll/LeftVBox/PreviewRow/SidePreviewVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.78, 0.85, 0.94, 1)
+theme_override_font_sizes/font_size = 11
+text = "Bio-Sex: M
+Fert: 0.85
+Post-Op: No
+Era: Pre-Mod"
+autowrap_mode = 3
+
+[node name="HSeparator1" type="HSeparator" parent="RootMargin/MainVBox/ContentHBox/LeftPanel/LeftScroll/LeftVBox"]
+layout_mode = 2
+
+[node name="FaceCodeHeader" type="Label" parent="RootMargin/MainVBox/ContentHBox/LeftPanel/LeftScroll/LeftVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.75, 0.84, 0.96, 1)
+theme_override_font_sizes/font_size = 11
+text = "FACE CODE  (Head · Skin · Eyes · Brows · Nose · Mouth · Freckles)"
+
+[node name="FaceCodeRow" type="HBoxContainer" parent="RootMargin/MainVBox/ContentHBox/LeftPanel/LeftScroll/LeftVBox"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="FaceCodeEdit" type="LineEdit" parent="RootMargin/MainVBox/ContentHBox/LeftPanel/LeftScroll/LeftVBox/FaceCodeRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+placeholder_text = "14 digits e.g. 01030101010100"
+max_length = 24
+
+[node name="ApplyFaceCodeButton" type="Button" parent="RootMargin/MainVBox/ContentHBox/LeftPanel/LeftScroll/LeftVBox/FaceCodeRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(54, 0)
+layout_mode = 2
+text = "Apply"
+
+[node name="CopyFaceCodeButton" type="Button" parent="RootMargin/MainVBox/ContentHBox/LeftPanel/LeftScroll/LeftVBox/FaceCodeRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(52, 0)
+layout_mode = 2
+text = "Copy"
+
+[node name="AppearanceCodeHeader" type="Label" parent="RootMargin/MainVBox/ContentHBox/LeftPanel/LeftScroll/LeftVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.75, 0.84, 0.96, 1)
+theme_override_font_sizes/font_size = 11
+text = "APPEARANCE CODE  (Hair · HairCol · Beard · Glasses · Ear · Bg)"
+
+[node name="AppearanceCodeRow" type="HBoxContainer" parent="RootMargin/MainVBox/ContentHBox/LeftPanel/LeftScroll/LeftVBox"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="AppearanceCodeEdit" type="LineEdit" parent="RootMargin/MainVBox/ContentHBox/LeftPanel/LeftScroll/LeftVBox/AppearanceCodeRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+placeholder_text = "12 digits e.g. 020300000002"
+max_length = 24
+
+[node name="ApplyAppearanceCodeButton" type="Button" parent="RootMargin/MainVBox/ContentHBox/LeftPanel/LeftScroll/LeftVBox/AppearanceCodeRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(54, 0)
+layout_mode = 2
+text = "Apply"
+
+[node name="CopyAppearanceCodeButton" type="Button" parent="RootMargin/MainVBox/ContentHBox/LeftPanel/LeftScroll/LeftVBox/AppearanceCodeRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(52, 0)
+layout_mode = 2
+text = "Copy"
+
+[node name="HSeparator2" type="HSeparator" parent="RootMargin/MainVBox/ContentHBox/LeftPanel/LeftScroll/LeftVBox"]
+layout_mode = 2
+
+[node name="FreeStyleCheck" type="CheckBox" parent="RootMargin/MainVBox/ContentHBox/LeftPanel/LeftScroll/LeftVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "Free Style randomizer (allow cross-sex disguise cues)"
+
+[node name="RandomAllButton" type="Button" parent="RootMargin/MainVBox/ContentHBox/LeftPanel/LeftScroll/LeftVBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+text = "Randomize All"
+
+[node name="SplitRandomRow" type="HBoxContainer" parent="RootMargin/MainVBox/ContentHBox/LeftPanel/LeftScroll/LeftVBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="RandomFaceButton" type="Button" parent="RootMargin/MainVBox/ContentHBox/LeftPanel/LeftScroll/LeftVBox/SplitRandomRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 30)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Randomize Face"
+
+[node name="RandomAppearanceButton" type="Button" parent="RootMargin/MainVBox/ContentHBox/LeftPanel/LeftScroll/LeftVBox/SplitRandomRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 30)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Randomize Appearance"
+
+[node name="SaveLoadRow" type="HBoxContainer" parent="RootMargin/MainVBox/ContentHBox/LeftPanel/LeftScroll/LeftVBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="SaveCharacterButton" type="Button" parent="RootMargin/MainVBox/ContentHBox/LeftPanel/LeftScroll/LeftVBox/SaveLoadRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 30)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Save Character..."
+
+[node name="LoadCharacterButton" type="Button" parent="RootMargin/MainVBox/ContentHBox/LeftPanel/LeftScroll/LeftVBox/SaveLoadRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 30)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Load Character..."
+
+[node name="StatusLabel" type="Label" parent="RootMargin/MainVBox/ContentHBox/LeftPanel/LeftScroll/LeftVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.55, 0.82, 0.65, 1)
+theme_override_font_sizes/font_size = 12
+text = "Ready."
+autowrap_mode = 3
+
+[node name="RightPanel" type="PanelContainer" parent="RootMargin/MainVBox/ContentHBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_styles/panel = SubResource("StyleBoxFlat_panel")
+
+[node name="ControlsScroll" type="ScrollContainer" parent="RootMargin/MainVBox/ContentHBox/RightPanel"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+
+[node name="ControlsVBox" type="VBoxContainer" parent="RootMargin/MainVBox/ContentHBox/RightPanel/ControlsScroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 10

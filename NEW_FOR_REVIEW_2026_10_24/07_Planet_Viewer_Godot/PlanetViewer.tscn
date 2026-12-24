@@ -1,0 +1,142 @@
+[gd_scene load_steps=7 format=3 uid="uid://bv83pq5m8c32l"]
+
+[ext_resource type="Script" path="res://NEW_FOR_REVIEW_2026_10_24/07_Planet_Viewer_Godot/PlanetViewerSphere.gd" id="1_sphere"]
+[ext_resource type="Script" path="res://NEW_FOR_REVIEW_2026_10_24/07_Planet_Viewer_Godot/PlanetOrbitCamera.gd" id="2_camera"]
+[ext_resource type="Script" path="res://NEW_FOR_REVIEW_2026_10_24/07_Planet_Viewer_Godot/PlanetViewerHUD.gd" id="3_hud"]
+
+[sub_resource type="Environment" id="Environment_space"]
+background_mode = 1
+background_color = Color(0.015, 0.02, 0.035, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.18, 0.20, 0.26, 1)
+ambient_light_energy = 0.6
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_panel"]
+content_margin_left = 16.0
+content_margin_top = 12.0
+content_margin_right = 16.0
+content_margin_bottom = 12.0
+bg_color = Color(0.07, 0.09, 0.14, 0.88)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.22, 0.30, 0.45, 0.7)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+shadow_color = Color(0, 0, 0, 0.4)
+shadow_size = 8
+
+[node name="PlanetViewer" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_space")
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.819152, -0.32899, 0.469846, 0, 0.819152, 0.573576, -0.573576, -0.469846, 0.67101, 0, 0, 0)
+light_color = Color(1, 0.98, 0.92, 1)
+light_energy = 1.3
+shadow_enabled = true
+
+[node name="PlanetViewerSphere" type="MeshInstance3D" parent="."]
+script = ExtResource("1_sphere")
+planet_folder = "<PLANET_DATA_DIR>/Earth"
+sea_level = 0.559
+subdivisions = 4
+sphere_radius = 2.0
+
+[node name="Camera3D" type="Camera3D" parent="." node_paths=PackedStringArray("target")]
+transform = Transform3D(0.877583, -0.14112, 0.458173, 0, 0.955337, 0.29552, -0.479426, -0.259343, 0.838387, 2.51995, 1.62536, 4.61113)
+current = true
+script = ExtResource("2_camera")
+target = NodePath("../PlanetViewerSphere")
+distance = 5.5
+
+[node name="PlanetViewerHUD" type="CanvasLayer" parent="." node_paths=PackedStringArray("target_sphere_path")]
+script = ExtResource("3_hud")
+target_sphere_path = NodePath("../PlanetViewerSphere")
+
+[node name="HUDContainer" type="MarginContainer" parent="PlanetViewerHUD"]
+anchors_preset = 10
+anchor_right = 1.0
+offset_bottom = 120.0
+grow_horizontal = 2
+theme_override_constants/margin_left = 24
+theme_override_constants/margin_top = 20
+theme_override_constants/margin_right = 24
+
+[node name="Panel" type="PanelContainer" parent="PlanetViewerHUD/HUDContainer"]
+custom_minimum_size = Vector2(620, 0)
+layout_mode = 2
+size_flags_horizontal = 4
+theme_override_styles/panel = SubResource("StyleBoxFlat_panel")
+
+[node name="VBox" type="VBoxContainer" parent="PlanetViewerHUD/HUDContainer/Panel"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="HeaderHBox" type="HBoxContainer" parent="PlanetViewerHUD/HUDContainer/Panel/VBox"]
+layout_mode = 2
+
+[node name="PlanetNameLabel" type="Label" parent="PlanetViewerHUD/HUDContainer/Panel/VBox/HeaderHBox"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.85, 0.92, 1, 1)
+text = "PLANET: EARTH  (SC Default: 0.559)"
+
+[node name="HintLabel" type="Label" parent="PlanetViewerHUD/HUDContainer/Panel/VBox/HeaderHBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.45, 0.55, 0.65, 1)
+theme_override_font_sizes/font_size = 12
+text = "[Drag to Orbit | Scroll to Zoom]"
+
+[node name="ControlsHBox" type="HBoxContainer" parent="PlanetViewerHUD/HUDContainer/Panel/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="SeaLabel" type="Label" parent="PlanetViewerHUD/HUDContainer/Panel/VBox/ControlsHBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.35, 0.75, 0.95, 1)
+text = "SEA LEVEL:"
+
+[node name="SeaSlider" type="HSlider" parent="PlanetViewerHUD/HUDContainer/Panel/VBox/ControlsHBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(240, 24)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+max_value = 1.0
+step = 0.001
+value = 0.559
+
+[node name="ValueDisplayButton" type="Button" parent="PlanetViewerHUD/HUDContainer/Panel/VBox/ControlsHBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(74, 0)
+layout_mode = 2
+tooltip_text = "Double-click or click to type an exact value"
+text = "[ 0.559 ]"
+flat = true
+
+[node name="ValueLineEdit" type="LineEdit" parent="PlanetViewerHUD/HUDContainer/Panel/VBox/ControlsHBox"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(74, 0)
+layout_mode = 2
+text = "0.559"
+alignment = 1
+
+[node name="SCDefaultButton" type="Button" parent="PlanetViewerHUD/HUDContainer/Panel/VBox/ControlsHBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.85, 0.45, 1)
+text = "SC Default"
+
+[node name="StatsLabel" type="Label" parent="PlanetViewerHUD/HUDContainer/Panel/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.75, 0.85, 0.75, 1)
+theme_override_font_sizes/font_size = 13
+text = "Surface:  70.8% Ocean   |   29.2% Land"

@@ -1,0 +1,1120 @@
+#include <Godot/godot.hpp>
+#include <Godot/classes/control.hpp>
+#include <Godot/classes/label.hpp>
+#include <Godot/classes/input_event.hpp>
+#include <Godot/classes/button.hpp>
+#include <Godot/classes/input.hpp>
+#include <Godot/classes/viewport.hpp>
+#include <Godot/classes/v_box_container.hpp>
+#include <Godot/classes/resource_loader.hpp>
+#include <Godot/classes/packed_scene.hpp>
+#include <Godot/variant/node_path.hpp>
+#include <Godot/variant/array.hpp>
+#include <Godot/variant/dictionary.hpp>
+#include <Godot/variant/packed_vector3_array.hpp>
+#include <Godot/variant/packed_int32_array.hpp>
+#include <Godot/variant/packed_float32_array.hpp>
+#include <Godot/classes/window.hpp>
+#include <Godot/classes/project_settings.hpp>
+#include <Godot/classes/dir_access.hpp>
+#include <Godot/variant/callable.hpp>
+#include <JenovaSDK.h>
+
+
+//C++ added libraries
+#include <string>
+#include <random>
+#include <cstdint>
+#include <cstddef>
+#include <vector>
+
+// Simulation includes
+#include <src/simulation/Simulation.h>
+#include <src/simulation/IDGeneration.h>
+#include <src/simulation/Scheduler.h>
+#include <src/simulation/Money.h>
+#include <src/simulation/Persistence.h>
+#include <src/simulation/SaveManager.h>
+#include <src/Region/RegionTerrain.h>
+#include <src/Region/RegionCityGrid.h>
+#include <src/globe/PlanetRuntime.h>
+#include <src/globe/SCBodyReader.h>
+#include <src/ui/TableData.h>
+#include <src/Region/RegionTableData.h>
+
+// Namespaces
+using namespace godot;
+using namespace jenova::sdk;
+using namespace capitalist;
+
+static constexpr bool kDebugUI = false;
+
+
+static Control* root_node = nullptr;
+static Control* clock_node = nullptr;
+
+static Ref<PackedScene> table_scene;
+static std::vector<Control*> table_windows;
+static int table_spawn_count = 0;
+
+static Ref<PackedScene> globe_window_scene;
+static int globe_spawn_count = 0;
+
+static std::random_device rd;
+static std::mt19937_64 rng(rd());
+
+static std::uniform_int_distribution<std::int64_t> balance_dist(0, 1000000);
+
+static capitalist::Simulation& sim = capitalist::session_simulation();
+static capitalist::Scheduler scheduler;
+
+static bool warp_active = false;
+static std::int64_t warp_days_remaining = 0;
+static constexpr double kWarpFrameBudgetSeconds = 0.008;
+
+static constexpr std::int64_t GameUnixTime = -376945315200LL; // 30/01/00025 HE (~9975 BCE)
+static constexpr const char* DefaultPlanetFolder = "res://assets/0.6 atm";
+static constexpr const char* DefaultPlanetName = "A2";
+static constexpr double CampaignPlanetL2SideKm = 100.0;
+
+static capitalist::SaveManager save_manager;
+static bool has_unsaved_changes = true;
+static std::uint64_t state_revision = 1;
+static std::string loaded_planet_folder;
+static std::string loaded_planet_body;
+
+// Jenova Script Block Start
+JENOVA_SCRIPT_BEGIN
+
+JENOVA_PROPERTY(NodePath, ClockNode, "");
+JENOVA_PROPERTY(String, PlanetFolder, "res://assets/0.6 atm");
+JENOVA_PROPERTY(String, PlanetBodyName, "A2");
+
+
+
+void update_clock_date()
+{
+	if (!clock_node)
+	{
+		return;
+	}
+
+	const std::string date = format_date_ddmmyyyy(sim.world.game_date);
+	clock_node->call("set_date_text", String::utf8(date.c_str()));
+}
+
+void stop_clock_speed()
+{
+	if (!clock_node)
+	{
+		return;
+	}
+
+	clock_node->call("set_button_toggle_state", 0.0);
+	scheduler.reset();
+}
+
+void start_warp_days(std::int64_t days)
+{
+	if (days <= 0)
+	{
+		return;
+	}
+	stop_clock_speed();
+	scheduler.reset();
+	
+	warp_active = true;
+	warp_days_remaining = days;
+}
+
+void cancel_warp()
+{
+	warp_active = false;
+	warp_days_remaining = 0;
+	stop_clock_speed();
+	scheduler.reset();
+	update_clock_date();
+}
+
+bool is_warping()
+{
+	return warp_active;
+}
+
+void process_warp()
+{
+	if (!warp_active)
+	{
+		return;
+	}
+
+	const double frame_start = GetTime();
+	int days_advanced = 0;
+
+	while (warp_days_remaining > 0)
+	{
+		sim.advance_game_day();
+		warp_days_remaining -= 1;
+		days_advanced += 1;
+
+		if (GetTime() - frame_start >= kWarpFrameBudgetSeconds)
+		{
+			break;
+		}
+	}
+
+	if (days_advanced > 0)
+	{
+		update_clock_date();
+	}
+
+	if (warp_days_remaining <= 0)
+	{
+		warp_active = false;
+		warp_days_remaining = 0;
+		stop_clock_speed();
+		scheduler.reset();
+	}
+
+	if (days_advanced > 0)
+	{
+		has_unsaved_changes = true;
+		state_revision += 1;
+		if (!warp_active)
+		{
+			root_node->call("refresh_all_open_ui");
+		}
+	}
+}
+
+int get_state_revision()
+{
+	return static_cast<int>(state_revision);
+}
+
+String get_game_date_text()
+{
+	const std::string date = format_date_ddmmyyyy(sim.world.game_date);
+	return String::utf8(date.c_str());
+}
+
+Dictionary get_session_planet_state()
+{
+	Dictionary state;
+	const auto& cfg = capitalist::planet::current_planet_config();
+	const auto& stats = capitalist::planet::current_l2_mesh_stats();
+	const double committed_lvl = capitalist::planet::is_sea_level_committed()
+		? capitalist::planet::committed_sea_level()
+		: (cfg.surface_sea_level > 0.0 ? cfg.surface_sea_level : capitalist::planet::default_sc_sea_level());
+
+	state["has_planet"] = capitalist::planet::has_current_planet_config();
+	state["body_name"] = String::utf8(cfg.body_name.c_str());
+	state["radius_km"] = cfg.radius_km;
+	state["sea_level"] = committed_lvl;
+	state["sc_default_sea_level"] = capitalist::planet::default_sc_sea_level();
+	state["is_sea_level_committed"] = capitalist::planet::is_sea_level_committed();
+	state["bump_texture_path"] = String::utf8(cfg.bump_texture_path.c_str());
+	state["l2_frequency"] = stats.frequency;
+	state["l2_triangle_count"] = stats.actual_triangle_count;
+	state["active_region_count"] = static_cast<int>(sim.world.regions.size());
+	state["state_revision"] = static_cast<int>(state_revision);
+	return state;
+}
+
+void refresh_all_open_ui()
+{
+	update_clock_date();
+
+	if (!root_node)
+	{
+		return;
+	}
+
+	const int child_count = root_node->get_child_count();
+	for (int i = 0; i < child_count; ++i)
+	{
+		Node* child = root_node->get_child(i);
+		if (!child || child->is_queued_for_deletion())
+		{
+			continue;
+		}
+
+		Window* win = Object::cast_to<Window>(child);
+		if (win && !win->is_visible())
+		{
+			continue;
+		}
+		Control* ctrl = Object::cast_to<Control>(child);
+		if (ctrl && !ctrl->is_visible())
+		{
+			continue;
+		}
+
+		if (child->has_method("request_backend_data"))
+		{
+			child->call("request_backend_data");
+		}
+		if (child->has_method("_initialize_from_planet"))
+		{
+			child->call("_initialize_from_planet");
+			Node* cam = child->find_child("Camera3D", true, false);
+			if (cam && cam->has_method("refresh_all_active_region_highlights"))
+			{
+				cam->call("refresh_all_active_region_highlights");
+			}
+		}
+		if (child->has_method("refresh_from_session"))
+		{
+			child->call("refresh_from_session");
+		}
+	}
+}
+
+void notify_world_mutated()
+{
+	has_unsaved_changes = true;
+	state_revision += 1;
+	refresh_all_open_ui();
+}
+
+bool save_game()
+{
+	const bool ok = save_manager.save_current(sim.world);
+
+	if (ok)
+	{
+		has_unsaved_changes = false;
+		refresh_all_open_ui();
+		Output("Game saved to %s", save_manager.get_current_save_path().c_str());
+	}
+	else
+	{
+		Output("Game save failed.");
+	}
+	return ok;
+}
+
+bool save_new_game()
+{
+	const bool ok = save_manager.save_as_new(sim.world);
+
+	if (ok)
+	{
+		has_unsaved_changes = false;
+		refresh_all_open_ui();
+		Output("New game save created at %s", save_manager.get_current_save_path().c_str());
+	}
+	else
+	{
+		Output("New game save failed.");
+	}
+	return ok;
+}
+
+bool initialize_session(String json_path)
+{
+	warp_active = false;
+	warp_days_remaining = 0;
+	stop_clock_speed();
+	scheduler.reset();
+
+	const bool ok = save_manager.load(json_path, sim.world);
+	if (!ok)
+	{
+		Output("Load failed: %s", json_path.utf8().get_data());
+		return false;
+	}
+
+	has_unsaved_changes = false;
+	state_revision += 1;
+	loaded_planet_folder.clear();
+	loaded_planet_body = capitalist::planet::current_planet_config().body_name;
+	refresh_all_open_ui();
+	Output("Game loaded from %s", json_path.utf8().get_data());
+	return true;
+}
+void open_globe_window()
+{
+	if (globe_window_scene.is_null() || !root_node)
+	{
+		return;
+	}
+
+	Node* instance = globe_window_scene->instantiate();
+	Window* window = Object::cast_to<Window>(instance);
+
+	if (!window)
+	{
+		instance->queue_free();
+		return;
+	}
+
+	window->set("source", root_node);
+	root_node->add_child(window);
+
+	window->set_title("Globe");
+	window->set_size(Vector2i(900, 600));
+	window->set_position(Vector2i(340 + globe_spawn_count * 32, 120 + globe_spawn_count * 32));
+	window->popup();
+
+	globe_spawn_count += 1;
+}
+Array get_table_catalog()
+{
+	return capitalist::ui::get_table_descriptions();
+}
+
+void refresh_table_data(Variant table_value)
+{
+	Control* table = Object::cast_to<Control>(table_value);
+	if (!table)
+	{
+		return;
+	}
+
+	const String category = table->get("current_category");
+	Array columns;
+	Array rows;
+
+	auto add_column = [&](const String& key, const String& title)
+	{
+		Dictionary column;
+		column["key"] = key;
+		column["title"] = title;
+		column["width"] = 120;
+		columns.append(column);
+	};
+
+	if (category == "entities")
+	{
+		add_column("id", "ID");
+		add_column("type", "TYPE");
+		add_column("balance_cents", "BALANCE");
+		add_column("active", "ACTIVE");
+
+		rows = capitalist::ui::build_entity_rows(sim.world);
+	}
+	else if (category == "regions")
+	{
+		add_column("name", "NAME");
+		add_column("planet", "PLANET");
+		add_column("triangle_id", "REGION ID");
+		add_column("samples", "SAMPLES");
+		add_column("base_edge", "BASE EDGE");
+
+		rows = capitalist::ui::build_region_rows(sim.world);
+	}
+	else if (category == "cities")
+	{
+		add_column("name", "CITY TILE");
+		add_column("planet", "PLANET");
+		add_column("region", "REGION");
+		add_column("size", "SIZE");
+		add_column("type", "TYPE");
+		add_column("status", "STATUS");
+
+		rows = capitalist::ui::build_city_rows(sim.world);
+	}
+	else if (category == "transactions")
+	{
+		add_column("id", "ID");
+		add_column("total_amount_cents", "AMOUNT");
+		add_column("status", "STATUS");
+
+		for (const auto& order : sim.world.transactions.orders)
+		{
+			Dictionary row;
+			row["id"] = String::utf8(order.id.c_str());
+			row["total_amount_cents"] = order.total_amount_cents;
+
+			switch (order.status)
+			{
+				case capitalist::TransactionStatus::Pending:
+					row["status"] = "Pending";
+					break;
+				case capitalist::TransactionStatus::Executed:
+					row["status"] = "Executed";
+					break;
+				case capitalist::TransactionStatus::Cancelled:
+					row["status"] = "Cancelled";
+					break;
+			}
+
+			rows.append(row);
+		}
+	}
+
+	table->call("set_rows", rows);
+}
+
+bool set_region_base_edge(int region_index, int edge_index)
+{
+	if (region_index < 0)
+	{
+		return false;
+	}
+	const bool ok = sim.set_region_base_edge(static_cast<std::size_t>(region_index), edge_index);
+	if (ok)
+	{
+		notify_world_mutated();
+	}
+	return ok;
+}
+
+Dictionary get_region_terrain(int region_index, double height_range_m)
+{
+	Dictionary result;
+	if (region_index < 0 || region_index >= static_cast<int>(sim.world.regions.size()))
+	{
+		return result;
+	}
+
+	const capitalist::RegionData& region = sim.world.regions[static_cast<std::size_t>(region_index)];
+	const capitalist::RegionTerrainMesh mesh =
+		capitalist::build_region_terrain(region, height_range_m, 1000);
+	if (mesh.vertices.empty())
+	{
+		return result;
+	}
+
+	PackedVector3Array vertices;
+	PackedInt32Array indices;
+	PackedFloat32Array height_factors;
+	vertices.resize(static_cast<int64_t>(mesh.vertices.size()));
+	height_factors.resize(static_cast<int64_t>(mesh.height_factors.size()));
+	for (std::size_t i = 0; i < mesh.vertices.size(); ++i)
+	{
+		const auto& v = mesh.vertices[i];
+		vertices.set(static_cast<int64_t>(i), Vector3(
+			static_cast<real_t>(v.x), static_cast<real_t>(v.y), static_cast<real_t>(v.z)));
+		height_factors.set(static_cast<int64_t>(i), static_cast<float>(mesh.height_factors[i]));
+	}
+	indices.resize(static_cast<int64_t>(mesh.indices.size()));
+	for (std::size_t i = 0; i < mesh.indices.size(); ++i)
+	{
+		indices.set(static_cast<int64_t>(i), mesh.indices[i]);
+	}
+
+	result["vertices"] = vertices;
+	result["indices"] = indices;
+	result["height_factors"] = height_factors;
+	result["triangle_id"] = region.triangle_id;
+	result["body_name"] = String::utf8(region.body_name.c_str());
+	result["base_edge_index"] = region.base_edge_index;
+	result["base_edge_name"] = String::utf8(capitalist::get_base_edge_name(region.base_edge_index).c_str());
+	const double region_sea_level = (region.planet && region.planet->config.surface_sea_level > 0.0)
+		? region.planet->config.surface_sea_level
+		: 0.559;
+	result["sea_level"] = region_sea_level;
+
+	const auto dot = [](capitalist::planet::Vec3 a, capitalist::planet::Vec3 b) {
+		return a.x * b.x + a.y * b.y + a.z * b.z;
+	};
+	const auto sub = [](capitalist::planet::Vec3 a, capitalist::planet::Vec3 b) {
+		return capitalist::planet::Vec3{a.x - b.x, a.y - b.y, a.z - b.z};
+	};
+	const auto local = [&](capitalist::planet::Vec3 p) {
+		const auto d = sub(p, region.center);
+		return capitalist::planet::Vec3{dot(d, region.tangent_x), dot(d, region.normal), dot(d, region.tangent_y)};
+	};
+	const capitalist::planet::Vec3 corners[3] = {
+		local(region.planet_a), local(region.planet_b), local(region.planet_c)
+	};
+
+	result["corner_a"] = Vector3(
+		static_cast<real_t>(corners[0].x * 1000.0),
+		static_cast<real_t>(corners[0].y * 1000.0),
+		static_cast<real_t>(-corners[0].z * 1000.0)
+	);
+	result["corner_b"] = Vector3(
+		static_cast<real_t>(corners[1].x * 1000.0),
+		static_cast<real_t>(corners[1].y * 1000.0),
+		static_cast<real_t>(-corners[1].z * 1000.0)
+	);
+	result["corner_c"] = Vector3(
+		static_cast<real_t>(corners[2].x * 1000.0),
+		static_cast<real_t>(corners[2].y * 1000.0),
+		static_cast<real_t>(-corners[2].z * 1000.0)
+	);
+
+	const capitalist::planet::Vec3 north_pole{0.0, 1.0, 0.0};
+	const double n_dot = dot(north_pole, region.normal);
+	capitalist::planet::Vec3 north_tan{
+		north_pole.x - n_dot * region.normal.x,
+		north_pole.y - n_dot * region.normal.y,
+		north_pole.z - n_dot * region.normal.z
+	};
+	const double north_len = std::sqrt(dot(north_tan, north_tan));
+	if (north_len > 1e-6)
+	{
+		north_tan.x /= north_len;
+		north_tan.y /= north_len;
+		north_tan.z /= north_len;
+		const double ndx = dot(north_tan, region.tangent_x);
+		const double ndz = -dot(north_tan, region.tangent_y);
+		Vector3 north_dir(
+			static_cast<real_t>(ndx),
+			0.0f,
+			static_cast<real_t>(ndz)
+		);
+		result["north_direction"] = north_dir.normalized();
+	}
+	else
+	{
+		result["north_direction"] = Vector3(0.0f, 0.0f, -1.0f);
+	}
+
+	return result;
+}
+
+Array get_region_city_tiles(int region_index, double height_range_m)
+{
+	Array result;
+	if (region_index < 0 || region_index >= static_cast<int>(sim.world.regions.size()))
+	{
+		return result;
+	}
+
+	capitalist::RegionData& region = sim.world.regions[static_cast<std::size_t>(region_index)];
+	if (region.base_edge_index < 0)
+	{
+		return result;
+	}
+
+	if (region.city_tiles.empty())
+	{
+		sim.generate_region_city_tiles(static_cast<std::size_t>(region_index), height_range_m);
+	}
+
+	for (const auto& tile : region.city_tiles)
+	{
+		Dictionary t;
+		t["id"] = tile.id;
+		t["col"] = tile.col;
+		t["row"] = tile.row;
+		t["size_km"] = tile.size_km;
+		t["is_edge"] = tile.is_edge_tile;
+		t["is_active"] = tile.is_active;
+		t["center"] = Vector3(static_cast<real_t>(tile.center_m.x),
+							  static_cast<real_t>(tile.center_m.y),
+							  static_cast<real_t>(tile.center_m.z));
+
+		PackedVector3Array corners;
+		corners.resize(4);
+		for (int c = 0; c < 4; ++c)
+		{
+			corners.set(c, Vector3(static_cast<real_t>(tile.corners_m[c].x),
+								   static_cast<real_t>(tile.corners_m[c].y),
+								   static_cast<real_t>(tile.corners_m[c].z)));
+		}
+		t["corners"] = corners;
+
+		PackedVector3Array contour;
+		contour.resize(static_cast<int64_t>(tile.boundary_points_m.size()));
+		for (std::size_t p = 0; p < tile.boundary_points_m.size(); ++p)
+		{
+			contour.set(static_cast<int64_t>(p),
+						Vector3(static_cast<real_t>(tile.boundary_points_m[p].x),
+								static_cast<real_t>(tile.boundary_points_m[p].y),
+								static_cast<real_t>(tile.boundary_points_m[p].z)));
+		}
+		t["contour"] = contour;
+
+		result.append(t);
+	}
+
+	return result;
+}
+
+bool activate_city_tile(int region_index, int tile_id)
+{
+	if (region_index < 0 || region_index >= static_cast<int>(sim.world.regions.size()))
+	{
+		return false;
+	}
+
+	const bool ok = sim.activate_city_tile(static_cast<std::size_t>(region_index), tile_id);
+	if (ok)
+	{
+		const auto& region = sim.world.regions[static_cast<std::size_t>(region_index)];
+		Output("City tile %d in triangle region %d (%s) was activated.",
+			   tile_id, region.triangle_id, region.body_name.c_str());
+		notify_world_mutated();
+	}
+	return ok;
+}
+
+void on_table_category_changed(String category, Variant table_value)
+{
+	refresh_table_data(table_value);
+}
+
+Control* spawn_table_window(const String& title)
+{
+	if (table_scene.is_null() || !root_node)
+	{
+		return nullptr;
+	}
+
+	Node* instance = table_scene->instantiate();
+	Control* table = Object::cast_to<Control>(instance);
+
+	if (!table)
+	{
+		instance->queue_free();
+		return nullptr;
+	}
+
+	root_node->add_child(table);
+	table->set_position(Vector2(320 + table_spawn_count * 24, 120 + table_spawn_count * 24));
+	table->set_size(Vector2(600, 300));
+
+	table_windows.push_back(table);
+	table_spawn_count += 1;
+
+	return table;
+}
+
+void open_entity_table()
+{
+	Control* table = spawn_table_window("Entities");
+	if (table)
+	{
+		table->call("set_category", "entities");
+	}
+}
+
+void open_regions_table()
+{
+	Control* table = spawn_table_window("Regions");
+	if (table)
+	{
+		table->call("set_category", "regions");
+	}
+}
+
+void open_cities_table()
+{
+	Control* table = spawn_table_window("Cities");
+	if (table)
+	{
+		table->call("set_category", "cities");
+	}
+}
+
+Dictionary get_city_tile_terrain(int region_index, int tile_id, double height_range_m)
+{
+	Dictionary result;
+	if (region_index < 0 || region_index >= static_cast<int>(sim.world.regions.size()))
+	{
+		return result;
+	}
+
+	capitalist::RegionData& region = sim.world.regions[static_cast<std::size_t>(region_index)];
+	if (region.city_tiles.empty())
+	{
+		sim.generate_region_city_tiles(static_cast<std::size_t>(region_index), height_range_m);
+	}
+
+	const capitalist::RegionTerrainMesh mesh =
+		capitalist::build_city_tile_terrain(region, tile_id, height_range_m, 100);
+	if (mesh.vertices.empty())
+	{
+		return result;
+	}
+
+	PackedVector3Array vertices;
+	PackedVector3Array normals;
+	PackedInt32Array indices;
+	PackedFloat32Array height_factors;
+
+	vertices.resize(static_cast<int64_t>(mesh.vertices.size()));
+	normals.resize(static_cast<int64_t>(mesh.normals.size()));
+	height_factors.resize(static_cast<int64_t>(mesh.height_factors.size()));
+
+	for (std::size_t i = 0; i < mesh.vertices.size(); ++i)
+	{
+		const auto& v = mesh.vertices[i];
+		vertices.set(static_cast<int64_t>(i), Vector3(
+			static_cast<real_t>(v.x), static_cast<real_t>(v.y), static_cast<real_t>(v.z)));
+		normals.set(static_cast<int64_t>(i), Vector3(
+			static_cast<real_t>(mesh.normals[i].x), static_cast<real_t>(mesh.normals[i].y), static_cast<real_t>(mesh.normals[i].z)));
+		height_factors.set(static_cast<int64_t>(i), static_cast<float>(mesh.height_factors[i]));
+	}
+
+	indices.resize(static_cast<int64_t>(mesh.indices.size()));
+	for (std::size_t i = 0; i < mesh.indices.size(); ++i)
+	{
+		indices.set(static_cast<int64_t>(i), mesh.indices[i]);
+	}
+
+	result["vertices"] = vertices;
+	result["normals"] = normals;
+	result["indices"] = indices;
+	result["height_factors"] = height_factors;
+	result["tile_id"] = tile_id;
+	result["region_index"] = region_index;
+	result["triangle_id"] = region.triangle_id;
+	result["body_name"] = String::utf8(region.body_name.c_str());
+
+	const double region_sea_level = (region.planet && region.planet->config.surface_sea_level > 0.0)
+		? region.planet->config.surface_sea_level
+		: 0.559;
+	result["sea_level"] = region_sea_level;
+
+	const auto dot = [](capitalist::planet::Vec3 a, capitalist::planet::Vec3 b) {
+		return a.x * b.x + a.y * b.y + a.z * b.z;
+	};
+	const capitalist::planet::Vec3 north_pole{0.0, 1.0, 0.0};
+	const double n_dot = dot(north_pole, region.normal);
+	capitalist::planet::Vec3 north_tan{
+		north_pole.x - n_dot * region.normal.x,
+		north_pole.y - n_dot * region.normal.y,
+		north_pole.z - n_dot * region.normal.z
+	};
+	const double north_len = std::sqrt(dot(north_tan, north_tan));
+	if (north_len > 1e-6)
+	{
+		north_tan.x /= north_len;
+		north_tan.y /= north_len;
+		north_tan.z /= north_len;
+		const double ndx = dot(north_tan, region.tangent_x);
+		const double ndz = -dot(north_tan, region.tangent_y);
+		Vector3 north_dir(
+			static_cast<real_t>(ndx),
+			0.0f,
+			static_cast<real_t>(ndz)
+		);
+		result["north_direction"] = north_dir.normalized();
+	}
+	else
+	{
+		result["north_direction"] = Vector3(0.0f, 0.0f, -1.0f);
+	}
+
+	for (const auto& t : region.city_tiles)
+	{
+		if (t.id == tile_id)
+		{
+			result["size_km"] = t.size_km;
+			result["is_edge"] = t.is_edge_tile;
+			result["center"] = Vector3(static_cast<real_t>(t.center_m.x), static_cast<real_t>(t.center_m.y), static_cast<real_t>(t.center_m.z));
+			PackedVector3Array corners;
+			corners.resize(4);
+			for (int c = 0; c < 4; ++c)
+			{
+				corners.set(c, Vector3(static_cast<real_t>(t.corners_m[c].x), static_cast<real_t>(t.corners_m[c].y), static_cast<real_t>(t.corners_m[c].z)));
+			}
+			result["corners"] = corners;
+			break;
+		}
+	}
+
+	return result;
+}
+
+int get_active_region_count()
+{
+	return static_cast<int>(capitalist::planet::active_regions().size());
+}
+
+void print_active_regions()
+{
+	const std::vector<capitalist::RegionData>& regions =
+		capitalist::planet::active_regions();
+
+	Output("Active regions: %d", static_cast<int>(regions.size()));
+
+	for (std::size_t i = 0; i < regions.size(); ++i)
+	{
+		const capitalist::RegionData& region = regions[i];
+
+		Output(
+			"Active region %d: %s triangle %d, samples %d, center lat/lon %.4f %.4f",
+			static_cast<int>(i),
+			region.body_name.c_str(),
+			region.triangle_id,
+			static_cast<int>(region.height_samples.size()),
+			region.center_latitude_deg,
+			region.center_longitude_deg
+		);
+	}
+}
+
+bool load_planet_from_folder(const String& folder_path, const String& target_body)
+{
+	String folder = folder_path.strip_edges().replace("\\", "/");
+	while (folder.ends_with("/"))
+	{
+		folder = folder.substr(0, folder.length() - 1);
+	}
+
+	if (folder.is_empty())
+	{
+		folder = DefaultPlanetFolder;
+	}
+
+	String body_to_find = target_body.strip_edges();
+	if (body_to_find.is_empty())
+	{
+		body_to_find = DefaultPlanetName;
+	}
+
+	const std::string folder_std = folder.utf8().get_data();
+	const std::string body_std = body_to_find.utf8().get_data();
+	if (capitalist::planet::has_current_planet_config() &&
+		loaded_planet_folder == folder_std &&
+		loaded_planet_body == body_std)
+	{
+		return true;
+	}
+
+	String sc_res_path = "";
+	String bump_res_path = "";
+	bool matched_body_bump = false;
+	String body_lower = body_to_find.to_lower();
+
+	Ref<DirAccess> dir = DirAccess::open(folder);
+	if (dir.is_valid())
+	{
+		dir->list_dir_begin();
+		String file_name = dir->get_next();
+		while (!file_name.is_empty())
+		{
+			if (!dir->current_is_dir())
+			{
+				String lower = file_name.to_lower();
+				if (lower.ends_with(".sc"))
+				{
+					sc_res_path = folder + "/" + file_name;
+				}
+				else if (lower.contains("bump"))
+				{
+					// If the filename matches target body (e.g. Earth_bump.png or A2_bump.png), highest priority
+					if (!body_lower.is_empty() && lower.contains(body_lower))
+					{
+						if (lower.ends_with(".png"))
+						{
+							bump_res_path = folder + "/" + file_name;
+							matched_body_bump = true;
+						}
+						else if (!matched_body_bump && (lower.ends_with(".jpg") || lower.ends_with(".jpeg") || lower.ends_with(".webp")))
+						{
+							bump_res_path = folder + "/" + file_name;
+						}
+					}
+					else if (!matched_body_bump)
+					{
+						if (lower.ends_with(".png"))
+						{
+							bump_res_path = folder + "/" + file_name;
+						}
+						else if (bump_res_path.is_empty() && (lower.ends_with(".jpg") || lower.ends_with(".jpeg") || lower.ends_with(".webp")))
+						{
+							bump_res_path = folder + "/" + file_name;
+						}
+					}
+				}
+			}
+			file_name = dir->get_next();
+		}
+	}
+	else
+	{
+		Output("Could not open planet directory: %s", folder.utf8().get_data());
+		return false;
+	}
+
+	if (sc_res_path.is_empty())
+	{
+		Output("No .sc catalog file found in planet folder: %s", folder.utf8().get_data());
+		return false;
+	}
+
+	if (bump_res_path.is_empty())
+	{
+		String body_bump = body_to_find + "_bump.png";
+		if (dir->file_exists(body_bump))
+		{
+			bump_res_path = folder + "/" + body_bump;
+		}
+		else if (dir->file_exists("surface_bump.png"))
+		{
+			bump_res_path = folder + "/surface_bump.png";
+		}
+		else if (dir->file_exists("Earth_bump.png"))
+		{
+			bump_res_path = folder + "/Earth_bump.png";
+		}
+		else
+		{
+			bump_res_path = folder + "/surface_bump.png";
+		}
+	}
+
+	String resolved_sc_path = (sc_res_path.begins_with("res://") || sc_res_path.begins_with("user://"))
+		? ProjectSettings::get_singleton()->globalize_path(sc_res_path)
+		: sc_res_path;
+	CharString sc_path_utf8 = resolved_sc_path.utf8();
+	const char* sc_path = sc_path_utf8.get_data();
+
+	CharString body_utf8 = body_to_find.utf8();
+	const char* body_name = body_utf8.get_data();
+
+	const capitalist::planet::BodyInfo body =
+		capitalist::planet::read_sc_body(
+			sc_path,
+			body_name
+		);
+
+	if (!body.found)
+	{
+		Output("Planet body not found in SC file: %s (in %s)", body_name, sc_path);
+		return false;
+	}
+
+	CharString bump_utf8 = bump_res_path.utf8();
+	const bool ok = capitalist::planet::set_current_planet_from_body(
+		body,
+		CampaignPlanetL2SideKm,
+		bump_utf8.get_data()
+	);
+
+	if (!ok)
+	{
+		Output("Planet runtime config failed: %s", body_name);
+		return false;
+	}
+
+	const capitalist::planet::PlanetConfig& config =
+		capitalist::planet::current_planet_config();
+	const capitalist::planet::PlanetMeshStats& stats =
+		capitalist::planet::current_l2_mesh_stats();
+
+	Output("Planet folder loaded: %s", folder.utf8().get_data());
+	Output("  SC file: %s", sc_res_path.utf8().get_data());
+	Output("  Bump texture: %s", bump_res_path.utf8().get_data());
+	Output("  Body: %s (%s)", config.body_name.c_str(), config.body_class.c_str());
+	Output("  Radius: %.2f km, Mass: %.4f Earth", config.radius_km, config.mass_earth);
+	Output("  Atmosphere: %.4f atm, Density: %.4f", config.atmosphere_pressure, config.atmosphere_density);
+	Output("  L2 Side: %.2f km, Frequency: %d, Triangles: %d", config.target_l2_side_km, stats.frequency, stats.actual_triangle_count);
+
+	loaded_planet_folder = folder.utf8().get_data();
+	loaded_planet_body = body_to_find.utf8().get_data();
+	return true;
+}
+
+void initialize_planet_runtime()
+{
+	if (load_planet_from_folder(PlanetFolder, PlanetBodyName))
+	{
+		const double datum = capitalist::planet::current_planet_config().surface_sea_level > 0.0
+			? capitalist::planet::current_planet_config().surface_sea_level
+			: capitalist::planet::default_sc_sea_level();
+		capitalist::planet::commit_sea_level(datum);
+	}
+}
+
+void _ensure_initial_planet_loaded()
+{
+	if (!capitalist::planet::has_current_planet_config())
+	{
+		initialize_planet_runtime();
+	}
+}
+
+bool apply_session_config(const String& folder, const String& body, double sea_level, int day, int month, int year)
+{
+	Output("apply_session_config: folder=%s body=%s sea_level=%.5f date=%02d/%02d/%04d",
+		folder.utf8().get_data(), body.utf8().get_data(), sea_level, day, month, year);
+
+	if (!folder.is_empty())
+	{
+		load_planet_from_folder(folder, body);
+	}
+	else
+	{
+		initialize_planet_runtime();
+	}
+
+	sim.world.regions.clear();
+	capitalist::planet::clear_active_regions();
+	capitalist::planet::clear_l2_triangle_selection();
+	capitalist::planet::commit_sea_level(sea_level);
+
+	if (day > 0 && month > 0 && year != 0)
+	{
+		const capitalist::CalendarDate cal_date = capitalist::CalendarDate::from_civil_holocene(day, month, year);
+		sim.set_game_unix_time(cal_date.unix_time);
+	}
+	scheduler.reset();
+	has_unsaved_changes = true;
+	state_revision += 1;
+	refresh_all_open_ui();
+	return true;
+}
+
+void OnReady(Caller *instance)
+{
+	root_node = GetSelf<Control>(instance);
+	clock_node = root_node->get_node<Control>(ClockNode);
+	table_scene = ResourceLoader::get_singleton()->load("res://UI/Components/Table.tscn");
+	globe_window_scene = ResourceLoader::get_singleton()->load("res://UI/Components/Maps_scenes/Globe_scenes/GlobeWindow.tscn");
+	sim.set_game_unix_time(GameUnixTime);
+	scheduler.reset();
+
+	if (Button* refresh_btn = Object::cast_to<Button>(root_node->get_node_or_null(NodePath("MenuContainer/refresh_all_button"))))
+	{
+		refresh_btn->connect("pressed", Callable(root_node, "refresh_all_open_ui"));
+	}
+
+	update_clock_date();
+	root_node->call_deferred("_ensure_initial_planet_loaded");
+}
+
+
+
+
+
+void OnProcess(Caller* instance, double delta)
+{
+	if (warp_active)
+	{
+		process_warp();
+		return;
+	}
+	
+	if (!clock_node)
+	{
+		return;
+	}
+
+	const Variant speed_var = clock_node->call("get_current_speed");
+	const double game_days_per_real_second = static_cast<double>(speed_var);
+	
+	const int advanced_days = scheduler.tick(
+		sim,
+		GetTime(),
+		game_days_per_real_second
+	);
+
+	if (advanced_days > 0)
+	{
+		notify_world_mutated();
+	}
+}
+
+// Bindable Signal
+void OnButtonUp()
+{
+	
+}
+
+// Handle GUI Input
+void OnUserInterfaceInput(Caller* instance, InputEvent* p_event)
+{
+	
+}
+
+// Jenova Script Block End
+JENOVA_SCRIPT_END

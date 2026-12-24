@@ -1,0 +1,157 @@
+[gd_scene format=3 uid="uid://dv717mghr53s8"]
+
+[ext_resource type="Script" path="res://UI/Components/Maps_scenes/Globe_scenes/GlobeWindow.gd" id="1_dwc2k"]
+[ext_resource type="PackedScene" path="res://UI/Components/Maps_scenes/Globe_scenes/Globe_3D_view.tscn" id="1_u77li"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_panel"]
+bg_color = Color(0.08, 0.1, 0.14, 0.88)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.25, 0.3, 0.42, 0.6)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[node name="Window" type="Window"]
+title = "GLOBE"
+position = Vector2i(0, 36)
+size = Vector2i(960, 680)
+script = ExtResource("1_dwc2k")
+
+[node name="SubViewportContainer" type="SubViewportContainer" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+stretch = true
+
+[node name="SubViewport" type="SubViewport" parent="SubViewportContainer"]
+own_world_3d = true
+handle_input_locally = false
+size = Vector2i(960, 680)
+render_target_update_mode = 4
+
+[node name="PlanetTest" parent="SubViewportContainer/SubViewport" instance=ExtResource("1_u77li")]
+
+[node name="HUDOverlay" type="Control" parent="."]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="TopPanel" type="PanelContainer" parent="HUDOverlay"]
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_left = 16.0
+offset_top = 12.0
+offset_right = -16.0
+offset_bottom = 54.0
+grow_horizontal = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_panel")
+
+[node name="Margin" type="MarginContainer" parent="HUDOverlay/TopPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 6
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 6
+
+[node name="HBox" type="HBoxContainer" parent="HUDOverlay/TopPanel/Margin"]
+layout_mode = 2
+
+[node name="PlanetTitleLabel" type="Label" parent="HUDOverlay/TopPanel/Margin/HBox"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_font_sizes/font_size = 15
+text = "PLANET: A2  (Radius: 9089.0 km | SC Default: 0.183)"
+
+[node name="StatsLabel" type="Label" parent="HUDOverlay/TopPanel/Margin/HBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.4, 0.85, 1, 1)
+theme_override_font_sizes/font_size = 14
+text = "Surface Balance:   7.8% Ocean   |   92.2% Dry Land"
+
+[node name="BottomPanel" type="PanelContainer" parent="HUDOverlay"]
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 16.0
+offset_top = -104.0
+offset_right = -16.0
+offset_bottom = -12.0
+grow_horizontal = 2
+grow_vertical = 0
+theme_override_styles/panel = SubResource("StyleBoxFlat_panel")
+
+[node name="Margin" type="MarginContainer" parent="HUDOverlay/BottomPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 16
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_right = 16
+theme_override_constants/margin_bottom = 10
+
+[node name="VBox" type="VBoxContainer" parent="HUDOverlay/BottomPanel/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="GridInfoRow" type="HBoxContainer" parent="HUDOverlay/BottomPanel/Margin/VBox"]
+layout_mode = 2
+
+[node name="GridInfoLabel" type="Label" parent="HUDOverlay/BottomPanel/Margin/VBox/GridInfoRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.82, 0.85, 0.92, 0.9)
+theme_override_font_sizes/font_size = 13
+text = "L2 Geodesic Grid: Frequency 110  |  242,000 Triangles  |  ~99.5 km Edge"
+
+[node name="SelectedRegionLabel" type="Label" parent="HUDOverlay/BottomPanel/Margin/VBox/GridInfoRow"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.85, 0.4, 1)
+theme_override_font_sizes/font_size = 13
+text = "Click anywhere on globe to select an L2 Region"
+
+[node name="ButtonsRow" type="HBoxContainer" parent="HUDOverlay/BottomPanel/Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="ToggleGridButton" type="Button" parent="HUDOverlay/BottomPanel/Margin/VBox/ButtonsRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "100km Grid: OFF"
+
+[node name="ActivateRegionButton" type="Button" parent="HUDOverlay/BottomPanel/Margin/VBox/ButtonsRow"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.85, 0.35, 1)
+text = "Activate Selected Region"
+
+[node name="OpenRegionViewButton" type="Button" parent="HUDOverlay/BottomPanel/Margin/VBox/ButtonsRow"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_colors/font_color = Color(0.35, 1, 0.65, 1)
+text = "Open 3D Region View"
+
+[node name="HintLabel" type="Label" parent="HUDOverlay/BottomPanel/Margin/VBox/ButtonsRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.65, 0.7, 0.8, 0.75)
+theme_override_font_sizes/font_size = 12
+text = "Left-click: Select region  |  Double-click: Activate / Open  |  Drag: Orbit"
+horizontal_alignment = 2

@@ -1,0 +1,96 @@
+[gd_scene format=3 uid="uid://2d3h8qiff00v"]
+
+[ext_resource type="Script" path="res://UI/UI_session_specific/session_main.cpp" id="1_quejy"]
+[ext_resource type="PackedScene" uid="uid://bbbht2dxl38me" path="res://UI/Components/Clock.tscn" id="2_igpg2"]
+[ext_resource type="Script" uid="uid://dqeckadk5csm3" path="res://UI/UI_session_specific/table_button.gd" id="3_3dh3w"]
+[ext_resource type="PackedScene" uid="uid://b81b5uohb6lk4" path="res://UI/Components/SearchCMD.tscn" id="3_n7pqe"]
+[ext_resource type="Script" uid="uid://bj7beofslt8c" path="res://UI/UI_session_specific/maps_selection.gd" id="4_xhhui"]
+
+[node name="SessionMain" type="Control" unique_id=1219188767]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_quejy")
+ClockNode = NodePath("Clock_control")
+PlanetFolder = "res://assets/0.6 atm"
+PlanetBodyName = "A2"
+
+[node name="Clock_control" parent="." unique_id=1161593649 instance=ExtResource("2_igpg2")]
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -270.0
+offset_top = 50.0
+offset_right = -50.0
+offset_bottom = 340.0
+grow_horizontal = 0
+
+[node name="MenuContainer" type="VBoxContainer" parent="." unique_id=278037947]
+custom_minimum_size = Vector2(200, 50)
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -276.0
+offset_top = 350.0
+offset_right = -45.0
+offset_bottom = 469.0
+grow_horizontal = 0
+
+[node name="refresh_all_button" type="Button" parent="MenuContainer" unique_id=556285250]
+custom_minimum_size = Vector2(220, 40)
+layout_mode = 2
+text = "REFRESH ALL"
+
+[node name="TMGContainer" type="HBoxContainer" parent="MenuContainer" unique_id=189057770]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+alignment = 1
+
+[node name="table_button" type="Button" parent="MenuContainer/TMGContainer" unique_id=1275948750]
+custom_minimum_size = Vector2(65, 0)
+layout_mode = 2
+size_flags_horizontal = 2
+text = "TABLE"
+script = ExtResource("3_3dh3w")
+
+[node name="maps_selection" type="OptionButton" parent="MenuContainer/TMGContainer" unique_id=201161786]
+layout_mode = 2
+selected = 0
+item_count = 4
+popup/item_0/text = "MAPS"
+popup/item_0/id = 0
+popup/item_1/text = "GLOBE"
+popup/item_1/id = 1
+popup/item_2/text = "REGION"
+popup/item_2/id = 2
+popup/item_3/text = "CITY"
+popup/item_3/id = 3
+script = ExtResource("4_xhhui")
+
+[node name="graph_button" type="Button" parent="MenuContainer/TMGContainer" unique_id=1862147653]
+custom_minimum_size = Vector2(65, 0)
+layout_mode = 2
+size_flags_horizontal = 10
+text = "GRAPH"
+
+[node name="journal_button" type="Button" parent="MenuContainer" unique_id=1262228058]
+layout_mode = 2
+text = "JOURNAL"
+
+[node name="SearchCMD" parent="." unique_id=868402394 instance=ExtResource("3_n7pqe")]
+layout_mode = 1
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 50.0
+offset_top = -100.0
+offset_right = 650.0
+offset_bottom = -60.0
+grow_vertical = 0
+
+[connection signal="speed_change_requested" from="Clock_control" to="." method="_on_clock_control_speed_change_requested"]

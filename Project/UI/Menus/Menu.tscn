@@ -1,0 +1,91 @@
+[gd_scene format=3 uid="uid://y7i6ktgk071"]
+
+[ext_resource type="Script" uid="uid://bnfh1t4skf68j" path="res://UI/Menus/continue_button.gd" id="1_a36ih"]
+[ext_resource type="Script" uid="uid://c208o88gd5r6c" path="res://UI/Menus/load_game_session.gd" id="2_mbjd6"]
+[ext_resource type="Script" uid="uid://bbkklbhmd46x5" path="res://UI/Menus/start_tutorial_button.gd" id="2_sd1s3"]
+[ext_resource type="Script" uid="uid://c7gjnfhf7v77r" path="res://UI/Menus/exit_button.gd" id="3_mbjd6"]
+[ext_resource type="Script" uid="uid://df7bwll1g3igw" path="res://UI/Menus/main_menu_button.gd" id="4_mainmenu"]
+
+[node name="Menu_control" type="Control" unique_id=723244089]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+size_flags_horizontal = 4
+size_flags_vertical = 4
+
+[node name="Panel" type="Panel" parent="." unique_id=1860072534]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Main_menu_container" type="VBoxContainer" parent="." unique_id=1839463429]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -100.0
+offset_top = -110.0
+offset_right = 100.0
+offset_bottom = 72.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Main_text_label" type="Label" parent="Main_menu_container" unique_id=959437468]
+layout_mode = 2
+theme_override_font_sizes/font_size = 30
+text = "Main menu"
+horizontal_alignment = 1
+
+[node name="Continue_button" type="Button" parent="Main_menu_container" unique_id=2034169704]
+custom_minimum_size = Vector2(200, 30)
+layout_mode = 2
+size_flags_horizontal = 4
+text = "Continue"
+script = ExtResource("1_a36ih")
+
+[node name="New_game_session" type="Button" parent="Main_menu_container" unique_id=248967740]
+custom_minimum_size = Vector2(200, 30)
+layout_mode = 2
+size_flags_horizontal = 4
+text = "New game"
+
+[node name="Start_tutorial_button" type="Button" parent="Main_menu_container" unique_id=970177282]
+layout_mode = 2
+text = "Campaign/Tutorial"
+script = ExtResource("2_sd1s3")
+
+[node name="Load_game_session" type="Button" parent="Main_menu_container" unique_id=553231124]
+custom_minimum_size = Vector2(200, 30)
+layout_mode = 2
+size_flags_horizontal = 4
+text = "Load game"
+script = ExtResource("2_mbjd6")
+
+[node name="Settings_button" type="Button" parent="Main_menu_container" unique_id=921559101]
+custom_minimum_size = Vector2(200, 30)
+layout_mode = 2
+size_flags_horizontal = 4
+text = "Settings"
+
+[node name="Return_to_main_menu_button" type="Button" parent="Main_menu_container" unique_id=1498273615]
+custom_minimum_size = Vector2(200, 30)
+layout_mode = 2
+size_flags_horizontal = 4
+text = "Exit to Main Menu"
+script = ExtResource("4_mainmenu")
+
+[node name="Exit_button" type="Button" parent="Main_menu_container" unique_id=250006107]
+custom_minimum_size = Vector2(200, 30)
+layout_mode = 2
+size_flags_horizontal = 4
+size_flags_vertical = 4
+text = "Exit to Desktop"
+script = ExtResource("3_mbjd6")

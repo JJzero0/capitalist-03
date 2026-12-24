@@ -1,0 +1,403 @@
+extends Node
+
+## SessionConfig.gd
+## Autoload singleton managing planet configuration profiles, calendar starting date validation,
+## and active session parameters across Main Menu, Planet Editor, and the Desk Simulation.
+
+const CONFIG_DIR := "user://planet_configs"
+
+const MONTH_NAMES: Array[String] = [
+	"", "January", "February", "March", "April", "May", "June",
+	"July", "August", "September", "October", "November", "December"
+]
+
+# Default Planet Locations
+const DEFAULT_EARTH_FOLDER := "<PLANET_DATA_DIR>/Earth/"
+const DEFAULT_A2_FOLDER := "res://assets/0.6 atm"
+
+# Current Session Parameters
+var selected_config_name: String = "Earth (Default)"
+var planet_folder: String = DEFAULT_EARTH_FOLDER
+var planet_body_name: String = "Earth"
+var planet_sea_level: float = 0.559
+var sc_default_sea_level: float = 0.559
+var planet_radius_km: float = 6378.14
+
+# Astronomical & Planetary Time Parameters
+var rotation_period_hours: float = 23.9344694
+var orbital_period_days: float = 365.25636
+var orbital_eccentricity: float = 0.0167
+var is_tidally_locked: bool = false
+
+var starting_date_str: String = "30/01/00025"
+var starting_day: int = 30
+var starting_month: int = 1
+var starting_year: int = 25
+
+# Pending save file to load on scene transition
+var pending_load_save_path: String = ""
+
+
+func _ready() -> void:
+	_ensure_config_directory()
+	_seed_default_configs_if_needed()
+
+
+func _ensure_config_directory() -> void:
+	if not DirAccess.dir_exists_absolute(CONFIG_DIR):
+		DirAccess.make_dir_recursive_absolute(CONFIG_DIR)
+
+
+func _seed_default_configs_if_needed() -> void:
+	var configs := get_saved_planet_configs()
+	var earth_found := false
+	var a2_found := false
+
+	var locked_found := false
+	for cfg in configs:
+		var name_str: String = cfg.get("name", "")
+		if name_str == "Earth (Default)":
+			earth_found = true
+		elif name_str == "A2 (Desert World)":
+			a2_found = true
+		elif name_str.contains("Tidally Locked") or name_str.contains("Eyeball"):
+			locked_found = true
+
+	if not earth_found:
+		save_planet_config({
+			"name": "Earth (Default)",
+			"folder": DEFAULT_EARTH_FOLDER,
+			"body_name": "Earth",
+			"sea_level": 0.559,
+			"sc_default_sea_level": 0.559,
+			"radius_km": 6378.14,
+			"sc_file": "SolarSys.sc",
+			"bump_texture": "Earth_bump.png",
+			"rotation_period_hours": 23.9344694,
+			"orbital_period_days": 365.25636,
+			"orbital_eccentricity": 0.0167,
+			"is_tidally_locked": false,
+			"description": "Standard Earth datum (72.1% ocean cover, 24h solar day, 365.25d year)"
+		})
+
+	if not a2_found:
+		save_planet_config({
+			"name": "A2 (Desert World)",
+			"folder": DEFAULT_A2_FOLDER,
+			"body_name": "A2",
+			"sea_level": 0.183,
+			"sc_default_sea_level": 0.183,
+			"radius_km": 9089.0,
+			"sc_file": "RS 0-8-6084306-569-1-6-224483-4959.sc",
+			"bump_texture": "surface_bump.png",
+			"rotation_period_hours": 38.0,
+			"orbital_period_days": 482.0,
+			"orbital_eccentricity": 0.042,
+			"is_tidally_locked": false,
+			"description": "Arid super-earth desert world (7.8% ocean cover, 38h rotation, 482d year)"
+		})
+
+	if not locked_found:
+		save_planet_config({
+			"name": "Eyeball World (Tidally Locked)",
+			"folder": DEFAULT_A2_FOLDER,
+			"body_name": "Proxima b",
+			"sea_level": 0.420,
+			"sc_default_sea_level": 0.420,
+			"radius_km": 7150.0,
+			"sc_file": "Proxima_b.sc",
+			"bump_texture": "surface_bump.png",
+			"rotation_period_hours": 268.8,
+			"orbital_period_days": 11.2,
+			"orbital_eccentricity": 0.10,
+			"is_tidally_locked": true,
+			"description": "Tidally locked world. Sun fixed at zenith; libration wobble sways star by 11.5 deg; 24h circadian shift schedule."
+		})
+
+
+# -----------------------------------------------------------------------------
+# PLANET CONFIG STORAGE (JSON)
+# -----------------------------------------------------------------------------
+
+func sanitize_filename(raw_name: String) -> String:
+	var invalid := ["/", "\\", ":", "*", "?", "\"", "<", ">", "|"]
+	var result := raw_name
+	for c in invalid:
+		result = result.replace(c, "_")
+	return result.strip_edges()
+
+
+func get_saved_planet_configs() -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	_ensure_config_directory()
+
+	var dir := DirAccess.open(CONFIG_DIR)
+	if dir == null:
+		return result
+
+	dir.list_dir_begin()
+	var file_name := dir.get_next()
+	while not file_name.is_empty():
+		if not dir.current_is_dir() and file_name.ends_with(".json"):
+			var full_path := CONFIG_DIR + "/" + file_name
+			var f := FileAccess.open(full_path, FileAccess.READ)
+			if f != null:
+				var json_str := f.get_as_text()
+				f.close()
+				var parsed = JSON.parse_string(json_str)
+				if parsed is Dictionary:
+					if not parsed.has("file_path"):
+						parsed["file_path"] = full_path
+					result.append(parsed)
+		file_name = dir.get_next()
+
+	result.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return str(a.get("name", "")).naturalnocasecmp_to(str(b.get("name", ""))) < 0
+	)
+	return result
+
+
+func save_planet_config(cfg: Dictionary) -> bool:
+	_ensure_config_directory()
+	var cfg_name: String = str(cfg.get("name", "")).strip_edges()
+	if cfg_name.is_empty():
+		return false
+
+	var filename := sanitize_filename(cfg_name) + ".json"
+	var path := CONFIG_DIR + "/" + filename
+
+	cfg["name"] = cfg_name
+	cfg["saved_at"] = Time.get_datetime_string_from_system()
+
+	var json_str := JSON.stringify(cfg, "\t")
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	if file == null:
+		push_error("Failed to write planet config to: " + path)
+		return false
+
+	file.store_string(json_str)
+	file.close()
+	return true
+
+
+func load_planet_config(cfg_name: String) -> Dictionary:
+	var filename := sanitize_filename(cfg_name) + ".json"
+	var path := CONFIG_DIR + "/" + filename
+	if not FileAccess.file_exists(path):
+		return {}
+
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		return {}
+
+	var json_str := file.get_as_text()
+	file.close()
+
+	var parsed = JSON.parse_string(json_str)
+	return parsed if parsed is Dictionary else {}
+
+
+# -----------------------------------------------------------------------------
+# CALENDAR DATE VALIDATION (DD/MM/YYYY)
+# -----------------------------------------------------------------------------
+
+func is_leap_year(year: int) -> bool:
+	if year % 400 == 0:
+		return true
+	if year % 100 == 0:
+		return false
+	return year % 4 == 0
+
+
+func get_days_in_month(month: int, year: int) -> int:
+	match month:
+		1, 3, 5, 7, 8, 10, 12:
+			return 31
+		4, 6, 9, 11:
+			return 30
+		2:
+			return 29 if is_leap_year(year) else 28
+		_:
+			return 0
+
+
+func validate_date_string(date_str: String) -> Dictionary:
+	var raw := date_str.strip_edges()
+	if raw.is_empty():
+		return {"valid": false, "error": "Date field is empty."}
+
+	# Normalize delimiters to '/'
+	var normalized := raw.replace(".", "/").replace("-", "/")
+	var parts := normalized.split("/", false)
+
+	if parts.size() != 3:
+		return {"valid": false, "error": "Date must be in DD/MM/YYYY format."}
+
+	var d_str := parts[0].strip_edges()
+	var m_str := parts[1].strip_edges()
+	var y_str := parts[2].strip_edges()
+
+	if not d_str.is_valid_int() or not m_str.is_valid_int() or not y_str.is_valid_int():
+		return {"valid": false, "error": "Day, Month, and Year must be integer numbers."}
+
+	var day := int(d_str)
+	var month := int(m_str)
+	var year := int(y_str)
+
+	if year <= 0:
+		return {"valid": false, "error": "Year must be greater than 0 (e.g., 00025 or 12026)."}
+
+	if month < 1 or month > 12:
+		return {"valid": false, "error": "Month must be between 01 and 12."}
+
+	var max_days: int = get_days_in_month(month, year)
+	if day < 1 or day > max_days:
+		var m_name: String = MONTH_NAMES[month] if month < MONTH_NAMES.size() else "month"
+		return {
+			"valid": false,
+			"error": "Day %d is invalid for %s (1..%d days%s)." % [
+				day, m_name, max_days, " (Leap Year)" if (month == 2 and is_leap_year(year)) else ""
+			]
+		}
+
+	var m_name_valid: String = MONTH_NAMES[month] if month < MONTH_NAMES.size() else "month"
+	var formatted: String = "%02d/%02d/%05d" % [day, month, year]
+	var verbose: String = "%s %d, %05d" % [m_name_valid, day, year]
+
+	return {
+		"valid": true,
+		"day": day,
+		"month": month,
+		"year": year,
+		"formatted": formatted,
+		"verbose": verbose,
+		"error": ""
+	}
+
+
+# -----------------------------------------------------------------------------
+# ACTIVE SESSION CONFIGURATION
+# -----------------------------------------------------------------------------
+
+func set_session_parameters(cfg: Dictionary, date_result: Dictionary) -> void:
+	if cfg.has("name"):
+		selected_config_name = str(cfg["name"])
+	if cfg.has("folder"):
+		planet_folder = str(cfg["folder"])
+	if cfg.has("body_name"):
+		planet_body_name = str(cfg["body_name"])
+	if cfg.has("sea_level"):
+		planet_sea_level = float(cfg["sea_level"])
+	if cfg.has("sc_default_sea_level") and float(cfg["sc_default_sea_level"]) > 0.0:
+		sc_default_sea_level = float(cfg["sc_default_sea_level"])
+	elif cfg.has("body_name") and str(cfg["body_name"]).to_lower().contains("earth"):
+		sc_default_sea_level = 0.559
+	elif cfg.has("body_name") and str(cfg["body_name"]).to_lower().contains("a2"):
+		sc_default_sea_level = 0.183
+	else:
+		sc_default_sea_level = 0.559
+	if cfg.has("radius_km"):
+		planet_radius_km = float(cfg["radius_km"])
+
+	# Astronomical Time Parameters
+	if cfg.has("rotation_period_hours"):
+		rotation_period_hours = float(cfg["rotation_period_hours"])
+	else:
+		rotation_period_hours = 23.9344694
+	if cfg.has("orbital_period_days"):
+		orbital_period_days = float(cfg["orbital_period_days"])
+	else:
+		orbital_period_days = 365.25636
+	if cfg.has("orbital_eccentricity"):
+		orbital_eccentricity = float(cfg["orbital_eccentricity"])
+	else:
+		orbital_eccentricity = 0.0167
+	if cfg.has("is_tidally_locked"):
+		is_tidally_locked = bool(cfg["is_tidally_locked"])
+	else:
+		is_tidally_locked = false
+
+	if date_result.get("valid", false):
+		starting_day = int(date_result["day"])
+		starting_month = int(date_result["month"])
+		starting_year = int(date_result["year"])
+		starting_date_str = str(date_result["formatted"])
+
+
+func get_current_session_config() -> Dictionary:
+	return {
+		"config_name": selected_config_name,
+		"planet_folder": planet_folder,
+		"planet_body_name": planet_body_name,
+		"planet_sea_level": planet_sea_level,
+		"sc_default_sea_level": sc_default_sea_level,
+		"planet_radius_km": planet_radius_km,
+		"rotation_period_hours": rotation_period_hours,
+		"orbital_period_days": orbital_period_days,
+		"orbital_eccentricity": orbital_eccentricity,
+		"is_tidally_locked": is_tidally_locked,
+		"starting_date_str": starting_date_str,
+		"starting_day": starting_day,
+		"starting_month": starting_month,
+		"starting_year": starting_year
+	}
+
+
+func set_pending_load(path: String) -> void:
+	pending_load_save_path = path
+	sync_from_save_file(path)
+
+
+func clear_pending_load() -> void:
+	pending_load_save_path = ""
+
+
+func sync_from_save_file(path: String) -> bool:
+	if not FileAccess.file_exists(path):
+		return false
+
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		return false
+
+	var text := file.get_as_text()
+	file.close()
+
+	var parsed = JSON.parse_string(text)
+	if not (parsed is Dictionary):
+		return false
+
+	var world: Dictionary = parsed.get("world", {})
+	var rt: Dictionary = world.get("planet_runtime", {})
+	var current_planet: Dictionary = rt.get("current_planet", {})
+
+	if current_planet.has("body_name") and not str(current_planet["body_name"]).is_empty():
+		planet_body_name = str(current_planet["body_name"])
+		selected_config_name = planet_body_name
+
+	if current_planet.has("radius_km"):
+		planet_radius_km = float(current_planet["radius_km"])
+
+	if rt.has("sc_default_sea_level") and float(rt["sc_default_sea_level"]) > 0.0:
+		sc_default_sea_level = float(rt["sc_default_sea_level"])
+	elif planet_body_name.to_lower().contains("earth"):
+		sc_default_sea_level = 0.559
+	elif planet_body_name.to_lower().contains("a2"):
+		sc_default_sea_level = 0.183
+	elif current_planet.has("surface_sea_level") and float(current_planet["surface_sea_level"]) > 0.0:
+		sc_default_sea_level = float(current_planet["surface_sea_level"])
+	else:
+		sc_default_sea_level = 0.559
+
+	if rt.has("committed_sea_level"):
+		planet_sea_level = float(rt["committed_sea_level"])
+	elif current_planet.has("surface_sea_level"):
+		planet_sea_level = float(current_planet["surface_sea_level"])
+
+	if current_planet.has("bump_texture_path"):
+		var bump_str := str(current_planet["bump_texture_path"])
+		var folder_str := bump_str.get_base_dir()
+		if not folder_str.is_empty():
+			planet_folder = folder_str
+
+	return true

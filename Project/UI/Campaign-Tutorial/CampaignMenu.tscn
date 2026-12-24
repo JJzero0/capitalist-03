@@ -1,0 +1,113 @@
+[gd_scene format=3 uid="uid://cx6r7q8uay1up"]
+
+[ext_resource type="Script" path="res://UI/Campaign-Tutorial/CampaignMenu.gd" id="1_campaign"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_bg"]
+bg_color = Color(0.06, 0.08, 0.11, 1)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_modal"]
+bg_color = Color(0.09, 0.12, 0.17, 0.98)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.28, 0.42, 0.58, 0.8)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+shadow_size = 24
+
+[node name="CampaignMenu" type="Control" unique_id=1829304918]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_campaign")
+
+[node name="Background" type="Panel" parent="." unique_id=354158994]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_bg")
+
+[node name="CenterBox" type="PanelContainer" parent="." unique_id=2119907383]
+custom_minimum_size = Vector2(460, 360)
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -230.0
+offset_top = -180.0
+offset_right = 230.0
+offset_bottom = 180.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_modal")
+
+[node name="Margin" type="MarginContainer" parent="CenterBox" unique_id=987654321]
+layout_mode = 2
+theme_override_constants/margin_left = 28
+theme_override_constants/margin_top = 28
+theme_override_constants/margin_right = 28
+theme_override_constants/margin_bottom = 28
+
+[node name="VB" type="VBoxContainer" parent="CenterBox/Margin" unique_id=876543210]
+layout_mode = 2
+theme_override_constants/separation = 20
+
+[node name="Header" type="VBoxContainer" parent="CenterBox/Margin/VB" unique_id=765432109]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="Title" type="Label" parent="CenterBox/Margin/VB/Header" unique_id=654321098]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.9, 0.95, 1, 1)
+theme_override_font_sizes/font_size = 22
+text = "CAMPAIGN & TUTORIALS"
+horizontal_alignment = 1
+
+[node name="Subtitle" type="Label" parent="CenterBox/Margin/VB/Header" unique_id=543210987]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.45, 0.65, 0.85, 1)
+theme_override_font_sizes/font_size = 12
+text = "Select training directive or historical era"
+horizontal_alignment = 1
+
+[node name="HSeparator" type="HSeparator" parent="CenterBox/Margin/VB" unique_id=432109876]
+layout_mode = 2
+
+[node name="ButtonsVB" type="VBoxContainer" parent="CenterBox/Margin/VB" unique_id=321098765]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="LearnTimeControlBtn" type="Button" parent="CenterBox/Margin/VB/ButtonsVB" unique_id=210987654]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.85, 0.95, 1, 1)
+theme_override_font_sizes/font_size = 15
+text = "⏱ Learn time control"
+
+[node name="NeolithicEraBtn" type="Button" parent="CenterBox/Margin/VB/ButtonsVB" unique_id=109876543]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.85, 1, 0.9, 1)
+theme_override_font_sizes/font_size = 15
+text = "🌾 01 Neolithic era (Year 00025 HE)"
+
+[node name="BackButton" type="Button" parent="CenterBox/Margin/VB" unique_id=987654322]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(120, 36)
+layout_mode = 2
+size_flags_horizontal = 4
+size_flags_vertical = 10
+text = "Back to Main Menu"

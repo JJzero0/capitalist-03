@@ -1,0 +1,135 @@
+CAPITALIST 03 - REGION SYSTEM
+Updated: 2026-09-12
+
+WHAT WE BUILT
+
+The globe displays A2 as an L2 icosphere grid. Its current settings are a
+9088.99805 km radius, a 100 km target triangle side, frequency 110, and
+242000 selectable triangles.
+
+Globe interaction supports single selection, Ctrl multi-selection, selection
+highlights, double-click confirmation, and activation. Activation converts the
+selected staging RegionCandidate into simulation-owned RegionData stored in:
+
+    session_simulation().world.regions
+
+PlanetRuntime remains responsible for globe selection and staging. It is not
+the long-term owner of activated game regions. A RegionData keeps a shared,
+immutable PlanetData snapshot, triangle identity, planet-space A/B/C vertices,
+a center-based local coordinate frame, and height samples.
+
+REGION COORDINATES AND HEIGHT DATA
+
+Each activated region stores 561 samples (32 subdivisions including the
+boundary). Every sample contains:
+
+- spherical planet position in kilometres
+- local X, Y, and curvature Z in kilometres
+- barycentric coordinates inside the L2 triangle
+- equirectangular texture UV and source pixel coordinates
+- normalized bump-map height in the range 0 to 1
+
+The height source is:
+
+    res://assets/0.6 atm/surface_bump.png
+
+The PNG is 16384 x 8192. Around the equator that represents roughly 3.5 km per
+source pixel. Denser meshes interpolate the source samples and therefore look
+smoother, but do not invent real height-map detail. There is no physical
+bump-value-to-elevation calibration yet.
+
+TABLE FLOW
+
+The reusable Table supports backend categories: Entities, Regions, and
+Transactions. Choosing a category or pressing Update requests fresh data from
+the session. Activated regions appear as rows with:
+
+    NAME | PLANET | REGION ID | SAMPLES
+
+The temporary default name is region-<triangle_id>. The hidden region_index is
+used to locate the simulation region. Double-left-clicking a Regions row opens
+its independent 3D terrain window. The globe does not need to remain open.
+
+3D TERRAIN PREVIEW
+
+RegionTerrain.h generates a regular square grid clipped to the triangular
+region. It uses 1000 divisions along the longest side, which is approximately
+100 metre spacing for a 100 km region. Only complete interior squares are
+currently emitted; each square becomes two render triangles. The exact vertex
+and face count varies with the L2 triangle shape, usually producing hundreds
+of thousands of vertices and close to one million triangles.
+
+The 561 stored heights are interpolated onto this dense grid. The preview uses
+Godot Y-up coordinates in metres, smooth normals, orbit and zoom controls, and
+an adjustable illustrative height range. Low relative heights are green,
+middle heights are olive/tan, and peaks are brown. These colors and the height
+range affect presentation only; they do not modify RegionData.
+
+FILES IN THIS FOLDER
+
+RegionTerrain.h
+    CPU terrain generator and its output mesh structure. This is the seam for
+    replacing the simple interpolated preview with a later landscape system.
+
+RegionTerrainPreview.gd
+    Independent Godot 3D window. It requests generated mesh arrays from the
+    session, builds the ArrayMesh, computes smooth normals, assigns height
+    colors, and handles orbit and zoom.
+
+RegionTableData.h
+    Converts simulation RegionData records into lightweight table rows. It
+    never copies terrain samples into the UI row.
+
+SHARED FILES THAT REMAIN IN THEIR OWN MODULES
+
+src/simulation/SimulationTypes.h
+    Defines PlanetData, RegionData, RegionHeightSample, MapData, and
+    WorldState.regions.
+
+src/simulation/Simulation.cpp and Simulation.h
+    Own region activation and the shared session simulation.
+
+src/globe/PlanetRuntime.cpp and PlanetRuntime.h
+    Build the L2 grid, stage candidates, establish local coordinates, sample
+    the height map, and adapt confirmed activation into the simulation.
+
+src/globe/PlanetRendererScript.cpp
+    Renders/selects the globe and reads the imported Godot height resource.
+
+src/ui/TableData.h
+    Builds non-region table rows. Region rows live in RegionTableData.h.
+
+UI/Components/Table.gd
+    Displays all categories and opens RegionTerrainPreview on a Regions-row
+    double-click.
+
+UI/UI_session_specific/session_main.cpp
+    Connects UI to simulation data and exposes get_region_terrain to the
+    preview window.
+
+FUTURE WORK
+
+- Give planets and regions stable persistent IDs. Vector indices and names are
+  not permanent identity.
+- Add editable region display names through a validated backend rename action.
+  AI and game references must continue using stable IDs after a rename.
+- Persist PlanetData references, RegionData, names, and IDs in save files.
+- Calibrate normalized bump values to a physical elevation datum and range.
+- Generate exact clipped boundary polygons instead of the current stair-step
+  edge made from complete squares.
+- Move generation off the main thread, add progress reporting, cache topology,
+  and cache meshes per region/settings.
+- Add chunks and multiple levels of detail before attempting a full 40 metre
+  Godot preview.
+- Separate topology, height synthesis, materials, erosion, biome data, and
+  Blender export behind explicit generator settings.
+- Keep city/building/MapData work out of this path until terrain correctness is
+  established.
+
+VERIFICATION
+
+codex-files/test_region_preparation.ps1 compiles and tests the region geometry,
+all 242000 L2 coordinate frames, activation ownership, square-grid winding,
+height factors, and a full 1000-division generation. Godot-facing C++ files
+also compile against the bundled Godot SDK. Visual behavior should still be
+smoke-tested after rebuilding Jenova.

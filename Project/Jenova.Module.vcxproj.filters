@@ -1,0 +1,40 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="UI">
+      <UniqueIdentifier>{71ff7152-6d15-db86-eb50-fcac245d183b}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="UI\UI_session_specific">
+      <UniqueIdentifier>{4b780131-e777-2b64-7d4b-1b38f834bf4f}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="src">
+      <UniqueIdentifier>{25d902c2-4283-ab8c-fbac-54dfa101ad31}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="src\globe">
+      <UniqueIdentifier>{20a93bab-dbd3-00b8-1c45-9fa7dc0c6827}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="src\simulation">
+      <UniqueIdentifier>{a626e6c6-052b-33fe-74d0-e10d3134ad46}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="src\globe\PlanetRendererScript.cpp">
+      <Filter>src\globe</Filter>
+    </ClCompile>
+    <ClCompile Include="src\globe\PlanetRuntime.cpp">
+      <Filter>src\globe</Filter>
+    </ClCompile>
+    <ClCompile Include="src\simulation\Bank.cpp">
+      <Filter>src\simulation</Filter>
+    </ClCompile>
+    <ClCompile Include="src\simulation\Real_estate.cpp">
+      <Filter>src\simulation</Filter>
+    </ClCompile>
+    <ClCompile Include="src\simulation\Simulation.cpp">
+      <Filter>src\simulation</Filter>
+    </ClCompile>
+    <ClCompile Include="UI\UI_session_specific\session_main.cpp">
+      <Filter>UI\UI_session_specific</Filter>
+    </ClCompile>
+  </ItemGroup>
+</Project>

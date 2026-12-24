@@ -1,0 +1,171 @@
+####################################################################################################
+# CAPITALIST 03 — TRACK 02 BLUE SKY R&D                                                            #
+# THREE-TIER EPISTEMIC, GODSEYE, BIOMETRIC DISGUISE & EMERGENT DOUBLE-ENTRY SOCIAL ENGINE (C++20)  #
+####################################################################################################
+
+====================================================================================================
+ PART 1: AUTOMATED UNIT & INVARIANT VERIFICATION SUITE (THREE-TIER EPISTEMICS & 0-CENT CONSERVATION)
+====================================================================================================
+  [PASS] T01 | Holocene date 30/01/11932 HE formats identically to Calendar.h ('30/01/11932')
+  [PASS] T02 | Hunix epoch offset (377,705,116,800s) round-trips without loss
+  [PASS] T03 | Neolithic start date 30/01/00025 HE stays positive in Hunix atomic seconds
+  [PASS] T04 | Zero-dependency C++20 structural concept bridge interoperates with SimulationTypes.h & Calendar.h
+  [PASS] T05 | Exact int64_t cent formatter preserves cent precision across positive and negative values
+  [PASS] T06 | At game start, SparseEpistemicVault allocates 0 records (0 extra memory for KnownToPlayer)
+  [PASS] T07 | At game start, KnownToPlayer and KnownToPublic are 100% identical across all entities
+  [PASS] T08 | Querying KnownToPublic and KnownToPlayer leaves Legal Mortal watermark 100% untainted
+  [PASS] T09 | 3-Tier Divergence: Public believes $9,500.00 cooked ledger while Player knows true $500.00
+  [PASS] T10 | Sparse isolation: Player override on Entity #5 does not bleed into Entity #6
+  [PASS] T11 | Querying Factual_GODSEYE returns ground truth with badge and watermarks session
+  [PASS] T12 | Era Gate: Post-op surgical transition is strictly rejected when era_surgical_tech_unlocked == false
+  [PASS] T13 | Post-Op Sterility Invariant: Enabling post_op_transition forces fertility_index == 0.0f (Sterile)
+  [PASS] T14 | Biological Reproduction: Fertile Male + Fertile Female -> eligible (true)
+  [PASS] T15 | Biological Reproduction: Post-Op + Male, Post-Op + Female, and Sterile + Female all return false
+  [PASS] T16 | CharacterEditor Parity: Toggling post_op off in editor restores non-post-op backup fertility (0.90)
+  [PASS] T17 | JurisdictionMarriageLaw (StrictBirthBiological, no same-sex): Post-Op Female (Bio Male) + Bio Male disallowed
+  [PASS] T18 | JurisdictionMarriageLaw: LegalPapersAndPostOp, PresentedPublicPersona disguise, and Same-Sex laws all evaluate accurately
+  [PASS] T19 | 14-Digit Lorelei FaceCode encodes/decodes all 7 pairs losslessly
+  [PASS] T20 | FaceCode clamps out-of-range pairs to exact lorelei_parts.json catalog maximums (04,12,24,13,06,27,01)
+  [PASS] T21 | 12-Digit Lorelei AppearanceCode encodes/decodes 6 pairs & clamps to exact catalog bounds (48,12,02,05,03,10)
+  [PASS] T22 | Sex-aware default randomizer: Biological & Post-Op females never roll beards when free_style == false
+  [PASS] T23 | Biometric face_similarity: self == 1.00, symmetric, and distant faces score < 0.30
+  [PASS] T24 | Mendelian FaceCode inheritance produces > +0.25 higher craniofacial similarity than unrelated strangers
+  [PASS] T25 | Disguise mask: identical=0.00, backdrop-only=0.00, full beard/hair/glasses/cross-dress disguise in [0.65, 0.88]
+  [FAIL] T26 | Bayesian Recognition: survives distant glance, pierces disguise on close repeat scrutiny (>95%), clears strangers (<0.2%)
+  [PASS] T27 | Genesis closed monetary base M0 = $110,100.00 (11,010,000 exact cents)
+  [PASS] T28 | Double-entry loan disbursement shifts exact cents Bank -> Borrower with 0-cent drift
+  [PASS] T29 | Cooking books creates exact +$25,000.00 Macroeconomic Epistemic Illusion Gap without creating factual cash
+  [PASS] T30 | Blackmail Hush Money: Greedy low-honesty NPC extorts exact int64_t cents settled via 0-sum double-entry
+  [PASS] T31 | Debt-Dodge Identity Reset: New public alias sheds $12,000.00 debt from KnownToPublic while Factual_GODSEYE retains it
+  [PASS] T32 | Persona Firewall: Prior observer does not magically pierce new alias without biometric encounter recognition
+  [PASS] T33 | Encounter Unmasking: Acute acquaintance pierces cross-dressed disguise after repeated close encounters
+  [PASS] T34 | Whistleblowing: High-honesty observer publicizes disguise, restoring birth identity & collapsing credit to 320
+  [PASS] T35 | Creditor Clawback & Bounty: Seized funds repay Bank + Whistleblower with exact 0-cent conservation
+  [PASS] T36 | Mortal Locality: Player CAN directly inspect co-located NPC within 15-lot (150m) perception radius
+  [PASS] T37 | Mortal Locality: Player CANNOT directly inspect NPC in distant CityTile #2 under LegalMortal mode
+  [PASS] T38 | Mortal Succession: Player death transfers agency + exact $2,500.00 estate to Heir with 0-cent drift
+  [PASS] T39 | Epistemic Succession: Heir inherits documented dossier proof but loses deceased character's unwritten memories
+  [PASS] T40 | Legal Mortal Integrity: Full inspection + mortal death + heir succession remains a Pure Legal Mortal Run
+  [PASS] T41 | Superman Solar Mode: Enables global remote inspection & immortality while recording exact taint bitflags
+  [PASS] T42 | Permanent Watermark: Reverting from Superman/GODSEYE back to LegalMortal never erases historical taint
+  [PASS] T43 | Tamper-Evident Chain Hash: Hex-editing taint_bitmask & counters to 0 is caught by rolling_chain_hash
+  [PASS] T44 | Tamper-Evident Cross-Check: Forging genesis hash without matching shadow counters is rejected
+----------------------------------------------------------------------------------------------------
+ UNIT & INVARIANT SUITE SUMMARY: 43 PASSED, 1 FAILED
+====================================================================================================
+
+====================================================================================================
+ PART 2: 10-YEAR (3,650-DAY) EMERGENT TOWN SIMULATION — PORT AURELIA (30/01/11932 -> 28/01/11942 HE)
+====================================================================================================
+  Simulation Span        : 30/01/11932 HE  ->  27/01/11942 HE (3,650 SI Days)
+  Population Final       : 259 Citizens (250 Founders + 9 Dynastic Births), 16 Firms, 4 Banks, 1 Parish Court
+  Wall-Clock Sim Time    : 123.53 ms (29548 simulated days/sec)
+  Genesis Money Supply   : $3,904,961.00 (390496100 exact cents)
+  Final Money Supply     : $3,904,961.00 (3,650-Day Conservation Verified = TRUE [0-CENT DRIFT])
+  Double-Entry Tx Count  : 1647338 balanced journal entries settled
+  Social Encounters      : 473590 Bayesian encounters evaluated
+  Emergent Tallies       : 8 Debt-Dodge Disguise Flights | 3 Fugitives Unmasked | 0 Blackmails Paid ($0.00)
+                         : 13 Public Whistleblows | Clawbacks Recovered: $3,009.67 | Bounties Paid: $2,175.05
+                         : 22 Parish Marriages | 9 Dynastic Heirs Born
+  Peak Epistemic Bubble  : $96,517.63 gap (Public Perceived Wealth minus Factual Wealth on 15/10/11941 HE)
+  Current End-Year Bubble: $78,166.80
+  Memory Footprint       : Base SoA = 60 KB + Sparse Vault (68 beliefs) = 5 KB  [Total = 65 KB vs Naive O(N^2) = 23 MB -> 373.0x smaller!]
+  Session Integrity      : [VERIFIED LEGAL MORTAL RUN - 0 OMNI/SOLAR OVERRIDES]
+
+----------------------------------------------------------------------------------------------------
+ TABLE A: LEGAL MORTAL PLAYER VIEW (EpistemicTier::KnownToPlayer — Bounded In-World Perception)
+ Watermark Before/After Legal Table Render: [VERIFIED LEGAL MORTAL RUN - 0 OMNI/SOLAR OVERRIDES]
+----------------------------------------------------------------------------------------------------
+ SLOT  | PERSONA | PERCEIVED NAME / ALIAS   | SEX    | PERCEIVED CASH | PERCEIVED DEBT |   CR | PLAYER DOSSIER NOTE   
+-------+---------+--------------------------+--------+----------------+----------------+------+------------------------
+ #0    | P1000   | Cassian Holt             | Male   |     $13,819.97 |          $0.00 |  710 | [SELF: Mortal Player] 
+ #106  | P1275   | Baroness Kestrel #1275   | Male   |      $3,141.86 |          $0.00 |  420 | Public Consensus      
+ #134  | P1285   | Cornelius Locke #1285    | Male   |         $35.87 |          $0.00 |  420 | Public Consensus      
+ #143  | P1283   | Captain Rook #1283       | Male   |      $1,654.13 |      $4,592.58 |  420 | Public Consensus      
+ #147  | P1287   | Doctor Ash #1287         | Male   |         $37.99 |          $0.00 |  420 | Public Consensus      
+ #205  | P1278   | Cornelius Locke #1278    | Male   |         $52.77 |          $0.00 |  420 | Public Consensus      
+ #208  | P1208   | Damian Castellano #208   | Female |         $38.75 |     $15,954.58 |  320 | Public Consensus      
+ #266  | P1266   | First Aurelia Bank       | Male   |    $253,352.14 |          $0.00 |  710 | Public Consensus      
+ #267  | P1267   | Harbor Bullion Trust     | Male   |    $234,719.90 |          $0.00 |  710 | Public Consensus      
+ #268  | P1268   | Continental Exchange B.. | Male   |    $237,744.36 |          $0.00 |  710 | Public Consensus      
+ #269  | P1269   | Crown & Anchor Savings   | Male   |    $237,805.31 |          $0.00 |  710 | Public Consensus      
+
+----------------------------------------------------------------------------------------------------
+ TABLE B: [GODSEYE OMNISCIENCE] DEV OVERLAY (EpistemicTier::Factual_GODSEYE — Raw RAM Ground Truth)
+----------------------------------------------------------------------------------------------------
+ SLOT  | TRUE BIRTH IDENTITY    | BIO/PRES |  MEASURED CASH | TRUE FULL DEBT | FACE (14) / APP (12)        | [GODSEYE] TRUTH DELTA   
+-------+------------------------+----------+----------------+----------------+-----------------------------+-------------------------
+ #0    | Cassian Holt           | M/M      |     $13,819.97 |          $0.00 | 01091109022500/330100000007 | Honest / Synced         
+ #106  | Henrik Aldridge #106   | M/M      |      $3,141.86 |     $15,754.54 | 01121808030700/381000000309 | [GODSEYE] DISGUISE<-P1..
+ #134  | Sebastian Mercer #134  | M/M      |         $35.87 |     $11,943.01 | 03022401060300/000100040002 | [GODSEYE] DISGUISE<-P1..
+ #143  | Felix Beaumont #143    | M/M      |      $1,654.13 |      $8,597.15 | 02071608010800/481102000110 | [GODSEYE] DISGUISE<-P1..
+ #147  | Tobias Montague #147   | M/M      |         $37.99 |     $14,556.24 | 01062210050100/110501000008 | [GODSEYE] DISGUISE<-P1..
+ #205  | Benedict Devereaux #.. | M/M      |         $52.77 |     $13,068.61 | 03011310010100/410702010310 | [GODSEYE] DISGUISE<-P1..
+ #208  | Damian Castellano #208 | M/F      |         $38.75 |     $15,954.58 | 03120811050101/230700020308 | Unmasked & Clawed Back  
+ #266  | First Aurelia Bank     | M/M      |    $255,165.85 |          $0.00 | 04032203052200/380402000105 | [GODSEYE] COOKED +-$1,..
+ #267  | Harbor Bullion Trust   | M/M      |    $234,719.90 |          $0.00 | 03121502061700/080300000204 | Honest / Synced         
+ #268  | Continental Exchange.. | M/M      |    $237,744.36 |          $0.00 | 02010202010801/390602040007 | Honest / Synced         
+ #269  | Crown & Anchor Savings | M/M      |    $237,805.31 |          $0.00 | 01060310011600/330801010008 | Honest / Synced         
+ Watermark After GODSEYE Inspection: [TAINTED SANDBOX: GODSEYE | queries=11 interventions=0]
+
+----------------------------------------------------------------------------------------------------
+ CHRONOLOGICAL CHRONICLE OF TOP EMERGENT SOCIAL & FINANCIAL DRAMAS (11932 - 11942 HE)
+----------------------------------------------------------------------------------------------------
+  [01/06/11932 HE] PUBLIC  : Heir 'Child-of-Edmund-271' born to Edmund Thorne #72 & Florence Montague #111!
+                   GODSEYE : [GODSEYE] Inherited FaceCode=01060201050700 (FatherSim=0.55).
+  [01/06/11932 HE] PUBLIC  : Heir 'Child-of-Damian-272' born to Damian Thorne #144 & Louisa Beaumont #215!
+                   GODSEYE : [GODSEYE] Inherited FaceCode=03110407062100 (FatherSim=0.62).
+  [15/02/11933 HE] PUBLIC  : Debtor 'Damian Castellano #208' (Persona #1208) vanished owing $10,652.42; newcomer 'Mademoiselle Loire #1273' (Persona #1273) arrived in town.
+                   GODSEYE : [GODSEYE] Slot #208 Face=03120811050101 mutated App 001200000007 -> 230700020308 (DisguiseMask=0.67, Stashed=$3,899.94).
+  [01/06/11933 HE] PUBLIC  : Heir 'Child-of-Percival-273' born to Percival Cromwell #210 & Vera Holt #51!
+                   GODSEYE : [GODSEYE] Inherited FaceCode=02082402010800 (FatherSim=0.42).
+  [15/08/11933 HE] PUBLIC  : Debtor 'Henrik Aldridge #106' (Persona #1106) vanished owing $9,229.94; newcomer 'Baroness Kestrel #1275' (Persona #1275) arrived in town.
+                   GODSEYE : [GODSEYE] Slot #106 Face=01121808030700 mutated App 170502040008 -> 381000000309 (DisguiseMask=0.64, Stashed=$3,041.44).
+  [05/02/11934 HE] PUBLIC  : Harbor Bullion Trust requested private ledger schedules from Sebastian Mercer #134.
+                   GODSEYE : [GODSEYE] Forensic audit uncovered $12,582.70 falsified ledger gap on Sebastian Mercer #134 (Reported=$14,826.04 vs Measured=$2,243.34).
+  [05/02/11934 HE] PUBLIC  : ACCOUNTING FRAUD EXPOSED! Harbor Bullion Trust reveals Sebastian Mercer #134 inflated books by $12,582.70!
+                   GODSEYE : [GODSEYE] Reported ledger forcibly reconciled to Measured cash ($0.00); fine=$2,243.34.
+  [15/02/11934 HE] PUBLIC  : Debtor 'Sebastian Mercer #134' (Persona #1134) vanished owing $7,193.01; newcomer 'Captain Rook #1276' (Persona #1276) arrived in town.
+                   GODSEYE : [GODSEYE] Slot #134 Face=03022401060300 mutated App 450200040010 -> 470701000301 (DisguiseMask=0.64, Stashed=$48.92).
+  [05/04/11934 HE] PUBLIC  : First Aurelia Bank requested private ledger schedules from Baroness Kestrel #1275.
+                   GODSEYE : [GODSEYE] Forensic audit uncovered -$2,525.11 falsified ledger gap on Baroness Kestrel #1275 (Reported=$1,520.72 vs Measured=$4,045.83).
+  [05/04/11934 HE] PUBLIC  : ACCOUNTING FRAUD EXPOSED! First Aurelia Bank reveals Baroness Kestrel #1275 inflated books by -$2,525.11!
+                   GODSEYE : [GODSEYE] Reported ledger forcibly reconciled to Measured cash ($1,045.83); fine=$3,000.00.
+  [30/05/11934 HE] PUBLIC  : First Aurelia Bank requested private ledger schedules from Mademoiselle Loire #1273.
+                   GODSEYE : [GODSEYE] Forensic audit uncovered -$2,125.53 falsified ledger gap on Mademoiselle Loire #1273 (Reported=$7,868.63 vs Measured=$9,994.16).
+  [30/05/11934 HE] PUBLIC  : ACCOUNTING FRAUD EXPOSED! First Aurelia Bank reveals Mademoiselle Loire #1273 inflated books by -$2,125.53!
+                   GODSEYE : [GODSEYE] Reported ledger forcibly reconciled to Measured cash ($6,994.16); fine=$3,000.00.
+  [01/06/11934 HE] PUBLIC  : Heir 'Child-of-Roderick-274' born to Roderick Garrison #17 & Evelyn Radcliffe #224!
+                   GODSEYE : [GODSEYE] Inherited FaceCode=03070211010300 (FatherSim=0.39).
+  [30/07/11934 HE] PUBLIC  : ACCOUNTING FRAUD EXPOSED! First Aurelia Bank reveals Captain Rook #1276 inflated books by -$90.35!
+                   GODSEYE : [GODSEYE] Reported ledger forcibly reconciled to Measured cash ($0.00); fine=$114.81.
+  [15/10/11934 HE] PUBLIC  : Debtor 'Benedict Devereaux #205' (Persona #1205) vanished owing $8,122.66; newcomer 'Cornelius Locke #1278' (Persona #1278) arrived in town.
+                   GODSEYE : [GODSEYE] Slot #205 Face=03011310010100 mutated App 390100000009 -> 410702010310 (DisguiseMask=0.66, Stashed=$236.08).
+  [15/12/11935 HE] PUBLIC  : Debtor 'Tobias Montague #147' (Persona #1147) vanished owing $9,684.08; newcomer 'Baroness Kestrel #1282' (Persona #1282) arrived in town.
+                   GODSEYE : [GODSEYE] Slot #147 Face=01062210050100 mutated App 100701000006 -> 001200040207 (DisguiseMask=0.62, Stashed=$3,428.42).
+  [05/03/11936 HE] PUBLIC  : ACCOUNTING FRAUD EXPOSED! Crown & Anchor Savings reveals Cornelius Locke #1278 inflated books by $9.21!
+                   GODSEYE : [GODSEYE] Reported ledger forcibly reconciled to Measured cash ($0.00); fine=$108.83.
+  [25/02/11937 HE] PUBLIC  : ACCOUNTING FRAUD EXPOSED! Crown & Anchor Savings reveals Baroness Kestrel #1282 inflated books by -$1,626.56!
+                   GODSEYE : [GODSEYE] Reported ledger forcibly reconciled to Measured cash ($340.77); fine=$3,000.00.
+  [25/09/11940 HE] PUBLIC  : Rumors stir as Continental Exchange Bank scrutinizes newcomer 'Captain Rook #1276' closely.
+                   GODSEYE : [GODSEYE] Continental Exchange Bank recognized fugitive Sebastian Mercer #134 after 9 encounters (P=0.90)!
+  [25/12/11940 HE] PUBLIC  : Rumors stir as Crown & Anchor Savings scrutinizes newcomer 'Baroness Kestrel #1282' closely.
+                   GODSEYE : [GODSEYE] Crown & Anchor Savings recognized fugitive Tobias Montague #147 after 9 encounters (P=0.86)!
+  [25/12/11941 HE] PUBLIC  : Rumors stir as First Aurelia Bank scrutinizes newcomer 'Mademoiselle Loire #1273' closely.
+                   GODSEYE : [GODSEYE] First Aurelia Bank recognized fugitive Damian Castellano #208 after 11 encounters (P=0.91)!
+
+====================================================================================================
+ PART 3: RYZEN 9 7940HS AVX2 PERFORMANCE & O(N) SPARSE MEMORY SCALING BENCHMARKS
+====================================================================================================
+  [BENCH 1] 100,000 Biometric + Disguise + Bayesian Log-Odds Encounters (SoA Kernel):
+            Wall Time   : 3.193 ms
+            Throughput  : 31.32 Million encounters/sec (31.93 ns/encounter)
+            Anti-DCE Sum: 21212.08
+
+  [BENCH 2] 100,000 Full Stateful Hash+Vault Encounters in N = 10,000 Metropolis (500 Active Fugitives):
+            Wall Time   : 2.686 ms
+            Throughput  : 37.23 Million stateful encounters/sec
+            Secrets Held: 0 high-confidence unmaskings recorded in SparseEpistemicVault
+            RAM Used    : 2148 KB (SoA) + 0 KB (Sparse Vault) = 2148 KB total
+            Naive O(N^2): 30517 MB (14548x memory reduction achieved!)
+====================================================================================================

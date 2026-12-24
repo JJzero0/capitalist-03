@@ -1,0 +1,271 @@
+[gd_scene format=3 uid="uid://rx1nmg5lld82"]
+
+[ext_resource type="Script" uid="uid://d0g3e5etui0f4" path="res://UI/Menus/MainMenu.gd" id="1_mainmenu"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_bg"]
+bg_color = Color(0.06, 0.08, 0.11, 1)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_modal"]
+bg_color = Color(0.09, 0.12, 0.17, 0.98)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.28, 0.42, 0.58, 0.8)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+shadow_size = 24
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_card"]
+bg_color = Color(0.12, 0.16, 0.22, 0.75)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.22, 0.32, 0.45, 0.5)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[node name="MainMenu" type="Control" unique_id=1967642617]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_mainmenu")
+
+[node name="Background" type="Panel" parent="." unique_id=354158993]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_bg")
+
+[node name="CenterBox" type="VBoxContainer" parent="." unique_id=2119907382]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -160.0
+offset_top = -250.0
+offset_right = 160.0
+offset_bottom = 250.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 24
+alignment = 1
+
+[node name="HeaderBox" type="VBoxContainer" parent="CenterBox" unique_id=682154360]
+layout_mode = 2
+theme_override_constants/separation = 4
+alignment = 1
+
+[node name="TitleLabel" type="Label" parent="CenterBox/HeaderBox" unique_id=1643363444]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.9, 0.95, 1, 1)
+theme_override_font_sizes/font_size = 38
+text = "CAPITALIST"
+horizontal_alignment = 1
+
+[node name="VersionLabel" type="Label" parent="CenterBox/HeaderBox" unique_id=1637786423]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.25, 0.4, 0.55, 1)
+theme_override_font_sizes/font_size = 11
+text = "Version 0.0.2"
+horizontal_alignment = 1
+
+[node name="MenuButtons" type="VBoxContainer" parent="CenterBox" unique_id=1622662993]
+layout_mode = 2
+theme_override_constants/separation = 12
+alignment = 1
+
+[node name="NewGameButton" type="Button" parent="CenterBox/MenuButtons" unique_id=1453172252]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(280, 44)
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "New Game Session"
+
+[node name="CampaignTutorialButton" type="Button" parent="CenterBox/MenuButtons" unique_id=1453172299]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(280, 44)
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "Campaign / Tutorial"
+
+[node name="PlanetEditorButton" type="Button" parent="CenterBox/MenuButtons" unique_id=1907468599]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(280, 44)
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "Planet Editor"
+
+[node name="CharacterEditorButton" type="Button" parent="CenterBox/MenuButtons" unique_id=1907468600]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(280, 44)
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "Character Editor"
+
+[node name="LoadGameButton" type="Button" parent="CenterBox/MenuButtons" unique_id=1459047430]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(280, 44)
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "Load Game"
+
+[node name="ExitButton" type="Button" parent="CenterBox/MenuButtons" unique_id=669247593]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(280, 44)
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "Exit to Desktop"
+
+[node name="NewGameSettingsModal" type="PanelContainer" parent="." unique_id=173823793]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(620, 0)
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -310.0
+offset_top = -240.0
+offset_right = 310.0
+offset_bottom = 240.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_modal")
+
+[node name="Margin" type="MarginContainer" parent="NewGameSettingsModal" unique_id=235935541]
+layout_mode = 2
+theme_override_constants/margin_left = 24
+theme_override_constants/margin_top = 20
+theme_override_constants/margin_right = 24
+theme_override_constants/margin_bottom = 20
+
+[node name="VB" type="VBoxContainer" parent="NewGameSettingsModal/Margin" unique_id=904901287]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="ModalTitleBox" type="VBoxContainer" parent="NewGameSettingsModal/Margin/VB" unique_id=797949371]
+layout_mode = 2
+theme_override_constants/separation = 2
+
+[node name="ModalTitle" type="Label" parent="NewGameSettingsModal/Margin/VB/ModalTitleBox" unique_id=1978655686]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.9, 0.95, 1, 1)
+theme_override_font_sizes/font_size = 20
+text = "NEW GAME SESSION SETTINGS"
+
+[node name="ModalSubtitle" type="Label" parent="NewGameSettingsModal/Margin/VB/ModalTitleBox" unique_id=697988945]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.45, 0.65, 0.85, 1)
+theme_override_font_sizes/font_size = 12
+text = "Configure planetary environment and initial timeline datum"
+
+[node name="PlanetCard" type="PanelContainer" parent="NewGameSettingsModal/Margin/VB" unique_id=2036357685]
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_card")
+
+[node name="M" type="MarginContainer" parent="NewGameSettingsModal/Margin/VB/PlanetCard" unique_id=19688730]
+layout_mode = 2
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 12
+
+[node name="CardVB" type="VBoxContainer" parent="NewGameSettingsModal/Margin/VB/PlanetCard/M" unique_id=1861146085]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="PlanetCardTitle" type="Label" parent="NewGameSettingsModal/Margin/VB/PlanetCard/M/CardVB" unique_id=760063966]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.8, 0.9, 1, 1)
+theme_override_font_sizes/font_size = 14
+text = "Choose Planet Configuration:"
+
+[node name="PlanetConfigOption" type="OptionButton" parent="NewGameSettingsModal/Margin/VB/PlanetCard/M/CardVB" unique_id=954915714]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+
+[node name="ConfigDetailsLabel" type="Label" parent="NewGameSettingsModal/Margin/VB/PlanetCard/M/CardVB" unique_id=474850547]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.55, 0.75, 0.95, 1)
+theme_override_font_sizes/font_size = 12
+text = "Body: Earth  |  Radius: 6378.1 km  |  Sea Level Datum: 0.55900"
+autowrap_mode = 2
+
+[node name="DateCard" type="PanelContainer" parent="NewGameSettingsModal/Margin/VB" unique_id=996957590]
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_card")
+
+[node name="M" type="MarginContainer" parent="NewGameSettingsModal/Margin/VB/DateCard" unique_id=1521668601]
+layout_mode = 2
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 12
+
+[node name="DateVB" type="VBoxContainer" parent="NewGameSettingsModal/Margin/VB/DateCard/M" unique_id=1412306360]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="DateLabel" type="Label" parent="NewGameSettingsModal/Margin/VB/DateCard/M/DateVB" unique_id=1769138647]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.8, 0.9, 1, 1)
+theme_override_font_sizes/font_size = 14
+text = "Starting Civil Date (DD/MM/YYYY):"
+
+[node name="StartingDateInput" type="LineEdit" parent="NewGameSettingsModal/Margin/VB/DateCard/M/DateVB" unique_id=1549252851]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "30/01/00025"
+placeholder_text = "DD/MM/YYYY"
+
+[node name="DateNoteLabel" type="Label" parent="NewGameSettingsModal/Margin/VB/DateCard/M/DateVB" unique_id=312410110]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.45, 0.55, 0.65, 1)
+theme_override_font_sizes/font_size = 11
+text = "Civil Gregorian calendar format (day/month/year). Supports 5-digit Holocene years."
+
+[node name="DateValidationLabel" type="Label" parent="NewGameSettingsModal/Margin/VB/DateCard/M/DateVB" unique_id=1908257363]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.35, 0.95, 0.55, 1)
+theme_override_font_sizes/font_size = 13
+text = "✔ Valid Date: January 30, 00025"
+
+[node name="ModalButtons" type="HBoxContainer" parent="NewGameSettingsModal/Margin/VB" unique_id=1735882647]
+layout_mode = 2
+theme_override_constants/separation = 12
+alignment = 2
+
+[node name="CancelSettingsButton" type="Button" parent="NewGameSettingsModal/Margin/VB/ModalButtons" unique_id=1807710426]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(110, 38)
+layout_mode = 2
+text = "Cancel"
+
+[node name="StartGameButton" type="Button" parent="NewGameSettingsModal/Margin/VB/ModalButtons" unique_id=1121229146]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(160, 38)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.85, 1, 0.9, 1)
+theme_override_font_sizes/font_size = 15
+text = "🚀 Start Game"

@@ -1,0 +1,196 @@
+[gd_scene format=3 uid="uid://dq6elua6fqwva"]
+
+[ext_resource type="Script" path="res://NEW_FOR_REVIEW_2026_10_24/07_Planet_Viewer_Godot/PlanetViewerSphere.gd" id="1_jnl76"]
+[ext_resource type="Script" path="res://NEW_FOR_REVIEW_2026_10_24/07_Planet_Viewer_Godot/PlanetOrbitCamera.gd" id="2_1olb5"]
+[ext_resource type="Script" path="res://NEW_FOR_REVIEW_2026_10_24/07_Planet_Viewer_Godot/PlanetViewerHUD.gd" id="3_bqyfy"]
+
+[sub_resource type="Environment" id="Environment_space"]
+background_mode = 1
+background_color = Color(0.015, 0.018, 0.025, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.12, 0.12, 0.16, 1)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_hud"]
+bg_color = Color(0.07, 0.08, 0.12, 0.88)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.25, 0.3, 0.42, 0.6)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[node name="PlanetViewer" type="Node3D" unique_id=25214917]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=371009750]
+environment = SubResource("Environment_space")
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="." unique_id=547702148]
+transform = Transform3D(0.866025, -0.25, 0.433013, 0, 0.866025, 0.5, -0.5, -0.433013, 0.75, 0, 0, 0)
+light_energy = 1.3
+
+[node name="PlanetViewerSphere" type="MeshInstance3D" parent="." unique_id=151666704]
+script = ExtResource("1_jnl76")
+
+[node name="PlanetOrbitCamera" type="Camera3D" parent="." unique_id=2122485595 node_paths=PackedStringArray("target")]
+transform = Transform3D(0.87758255, 0.14167996, 0.4580127, 0, 0.95533645, -0.29552025, -0.47942555, 0.25934342, 0.8383866, 2.51907, -1.6253612, 4.6111264)
+current = true
+far = 1000.0
+script = ExtResource("2_1olb5")
+target = NodePath("../PlanetViewerSphere")
+distance = 5.5
+min_distance = 2.3
+max_distance = 18.0
+
+[node name="PlanetViewerHUD" type="CanvasLayer" parent="." unique_id=1384336165]
+script = ExtResource("3_bqyfy")
+
+[node name="HUDContainer" type="Control" parent="PlanetViewerHUD" unique_id=1175908437]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="TopPanel" type="PanelContainer" parent="PlanetViewerHUD/HUDContainer" unique_id=1246943825]
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_left = 20.0
+offset_top = 16.0
+offset_right = -20.0
+offset_bottom = 60.0
+grow_horizontal = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_hud")
+
+[node name="Margin" type="MarginContainer" parent="PlanetViewerHUD/HUDContainer/TopPanel" unique_id=1363906984]
+layout_mode = 2
+theme_override_constants/margin_left = 16
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 16
+theme_override_constants/margin_bottom = 8
+
+[node name="HBox" type="HBoxContainer" parent="PlanetViewerHUD/HUDContainer/TopPanel/Margin" unique_id=1441391059]
+layout_mode = 2
+
+[node name="PlanetNameLabel" type="Label" parent="PlanetViewerHUD/HUDContainer/TopPanel/Margin/HBox" unique_id=1282541853]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 15
+text = "PLANET: EARTH  (Radius: 6378.1 km | SC Default Sea Level: 0.559)"
+
+[node name="StatsLabel" type="Label" parent="PlanetViewerHUD/HUDContainer/TopPanel/Margin/HBox" unique_id=448808918]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.4, 0.85, 1, 1)
+theme_override_font_sizes/font_size = 14
+text = "Surface Balance:   70.8% Ocean   |   29.2% Dry Land"
+
+[node name="BottomPanel" type="PanelContainer" parent="PlanetViewerHUD/HUDContainer" unique_id=48010387]
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 20.0
+offset_top = -160.0
+offset_right = -20.0
+offset_bottom = -16.0
+grow_horizontal = 2
+grow_vertical = 0
+theme_override_styles/panel = SubResource("StyleBoxFlat_hud")
+
+[node name="Margin" type="MarginContainer" parent="PlanetViewerHUD/HUDContainer/BottomPanel" unique_id=1130653485]
+layout_mode = 2
+theme_override_constants/margin_left = 16
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 16
+theme_override_constants/margin_bottom = 12
+
+[node name="VBox" type="VBoxContainer" parent="PlanetViewerHUD/HUDContainer/BottomPanel/Margin" unique_id=1211093411]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="GridInfoRow" type="HBoxContainer" parent="PlanetViewerHUD/HUDContainer/BottomPanel/Margin/VBox" unique_id=311368201]
+layout_mode = 2
+
+[node name="GridInfoLabel" type="Label" parent="PlanetViewerHUD/HUDContainer/BottomPanel/Margin/VBox/GridInfoRow" unique_id=1127981819]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.82, 0.85, 0.92, 0.9)
+theme_override_font_sizes/font_size = 13
+text = "L2 Geodesic Grid: Frequency 77  |  118,580 Triangles  |  ~99.8 km Edge"
+
+[node name="SelectedRegionLabel" type="Label" parent="PlanetViewerHUD/HUDContainer/BottomPanel/Margin/VBox/GridInfoRow" unique_id=66280292]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.85, 0.4, 1)
+theme_override_font_sizes/font_size = 13
+text = "Click anywhere on globe to select 100km region"
+
+[node name="SliderRow" type="HBoxContainer" parent="PlanetViewerHUD/HUDContainer/BottomPanel/Margin/VBox" unique_id=170150584]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Label" type="Label" parent="PlanetViewerHUD/HUDContainer/BottomPanel/Margin/VBox/SliderRow" unique_id=205457126]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+text = "Sea Level Datum:"
+
+[node name="SeaSlider" type="HSlider" parent="PlanetViewerHUD/HUDContainer/BottomPanel/Margin/VBox/SliderRow" unique_id=1042108272]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+max_value = 1.0
+step = 0.001
+value = 0.559
+
+[node name="ValueDisplayButton" type="Button" parent="PlanetViewerHUD/HUDContainer/BottomPanel/Margin/VBox/SliderRow" unique_id=1181038204]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(76, 0)
+layout_mode = 2
+tooltip_text = "Click to type exact sea level float"
+text = "[ 0.559 ]"
+
+[node name="ValueLineEdit" type="LineEdit" parent="PlanetViewerHUD/HUDContainer/BottomPanel/Margin/VBox/SliderRow" unique_id=873351650]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(76, 0)
+layout_mode = 2
+text = "0.559"
+alignment = 1
+
+[node name="SCDefaultButton" type="Button" parent="PlanetViewerHUD/HUDContainer/BottomPanel/Margin/VBox/SliderRow" unique_id=1562635616]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "Reset sea level to SpaceEngine .sc datum"
+text = "SC Default"
+
+[node name="ButtonsRow" type="HBoxContainer" parent="PlanetViewerHUD/HUDContainer/BottomPanel/Margin/VBox" unique_id=648040614]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="ToggleGridButton" type="Button" parent="PlanetViewerHUD/HUDContainer/BottomPanel/Margin/VBox/ButtonsRow" unique_id=1177214180]
+unique_name_in_owner = true
+layout_mode = 2
+text = "100km Grid: ON"
+
+[node name="LodModeButton" type="Button" parent="PlanetViewerHUD/HUDContainer/BottomPanel/Margin/VBox/ButtonsRow" unique_id=365533346]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Grid Mode: Full 100km (L2)"
+
+[node name="HintLabel" type="Label" parent="PlanetViewerHUD/HUDContainer/BottomPanel/Margin/VBox/ButtonsRow" unique_id=1888942149]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.65, 0.7, 0.8, 0.75)
+theme_override_font_sizes/font_size = 12
+text = "Left-click: Select 100km region  |  Drag: Orbit  |  Wheel: Zoom"
+horizontal_alignment = 2
