@@ -2,7 +2,7 @@
 
 A systems-driven economic, financial, and political simulation built on **Godot 4.6** and **C++17 / C++20 (Jenova GDExtension)** — where balance sheets, tables, planetary maps, and forensic audits are the primary interface.
 
-> **Status:** Private snapshot (`2026-12-24`, v0.0.3).
+> **Status:** Public snapshot (`2026-12-24`, v0.0.3).
 
 ## License
 
