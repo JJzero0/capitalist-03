@@ -1,13 +1,12 @@
 # Capitalist 03 — Architecture Mindmap
 
-Interactive, self-contained, offline XMind-style architecture diagram for **Capitalist 03** (non-version-specific design overview).
+Interactive, self-contained XMind-style architecture diagram for **Capitalist 03** (non-version-specific design overview).
 
-## Contents
-- `Capitalist_Architecture_Mindmap.html` — single-file interactive diagram (no external CDNs or build step required).
+## Live View
+- https://jjzero0.github.io/capitalist-03/ (auto-rebuilds whenever commits are pushed to `architecture-mindmap`)
 
-## How to view
-- Download `Capitalist_Architecture_Mindmap.html` and open it in any browser, **or**
-- Enable **GitHub Pages** on this branch (`architecture-mindmap` / `/(root)`) and open `/Capitalist_Architecture_Mindmap.html`.
+## Updating
+Only repository owners/collaborators with push access can update `Capitalist_Architecture_Mindmap.html` on this branch. Every push updates the live page automatically.
 
 ## Controls
 - **Hover** any node to read its summary, key points, C++ sketch, and cross-links.
