@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Capitalist 03 — Architecture Mindmap</title>
+<title>Capitalist 03 — Architecture Mindmap (v0.0.5)</title>
 <style>
   :root {
     --bg: #0e1016;
@@ -205,6 +205,11 @@
     color: #0b0e14;
     box-shadow: 0 0 10px color-mix(in srgb, var(--accent, #818cf8) 55%, transparent);
   }
+  .node .ver-pill.v3 {
+    background: #10b981;
+    color: #04130e;
+    box-shadow: 0 0 10px rgba(16, 185, 129, 0.55);
+  }
 
   /* Version brightness / saturation / contrast diff encoding (preserves each branch's own hue!) */
   body.ver-diff .node.ver-v1 {
@@ -217,7 +222,8 @@
     filter: none;
     opacity: 1;
   }
-  body.ver-diff .node.ver-v2 {
+  body.ver-diff .node.ver-v2,
+  body.ver-diff .node.ver-v3 {
     filter: brightness(1.18) saturate(1.38) contrast(1.1);
     border-color: var(--accent) !important;
     border-width: 1.85px;
@@ -231,7 +237,8 @@
     stroke-opacity: 0.2 !important;
     filter: saturate(0.38) brightness(0.75);
   }
-  body.ver-diff .edge-branch.ver-v2 {
+  body.ver-diff .edge-branch.ver-v2,
+  body.ver-diff .edge-branch.ver-v3 {
     stroke-opacity: 1 !important;
     stroke-width: 2.6px !important;
     filter: saturate(1.45) brightness(1.22);
@@ -240,7 +247,8 @@
     stroke-opacity: 0.14 !important;
     filter: saturate(0.35);
   }
-  body.ver-diff .edge-cross.ver-v2 {
+  body.ver-diff .edge-cross.ver-v2,
+  body.ver-diff .edge-cross.ver-v3 {
     stroke-opacity: 0.96 !important;
     stroke-width: 2.3px !important;
     filter: saturate(1.45) brightness(1.2);
@@ -718,16 +726,17 @@
 <!-- Floating Toolbar -->
 <div class="toolbar">
   <div class="toolbar-group">
-    <span class="brand"><span class="brand-dot"></span>Capitalist 03 Mindmap</span>
+    <span class="brand"><span class="brand-dot"></span>Capitalist 03 Mindmap · v0.0.5</span>
     <span class="divider"></span>
     <button class="btn active" id="view-unified" data-view="unified">Unified Architecture</button>
     <button class="btn" id="view-sketch" data-view="sketch">Sketch Fix Compare</button>
   </div>
 
   <div class="toolbar-group" id="ver-group" title="Highlight what was added in each version">
-    <button class="btn active" data-ver="diff">v1 + v2 Diff</button>
+    <button class="btn active" data-ver="diff">Version Diff</button>
     <button class="btn" data-ver="v1">v1 Only</button>
     <button class="btn" data-ver="v2">v2 New</button>
+    <button class="btn" data-ver="v3">v0.0.5 New</button>
     <button class="btn" data-ver="flat">Equal Contrast</button>
   </div>
 
@@ -789,7 +798,7 @@
     <span class="legend-item"><span class="legend-line dashed"></span>Flow / reference / promotes</span>
     <span class="divider" style="height:12px"></span>
     <span class="legend-item"><span class="legend-ver-swatch v1"></span>v1 Baseline (dim/muted)</span>
-    <span class="legend-item"><span class="legend-ver-swatch v2"></span>v2 New (same hue, brighter)</span>
+    <span class="legend-item"><span class="legend-ver-swatch v2"></span>v2 / v0.0.5 New (brighter)</span>
   </div>
 </div>
 
@@ -1304,17 +1313,100 @@ struct EntityStore {
           {
             id: "planet_scale",
             title: "Globe → Region → City → 10m",
-            tag: "C++",
+            tag: "C++ · v0.0.5",
             status: "built",
             accent: "#10b981",
-            summary: "Hierarchical icosphere terrain pipeline already running in Godot 4 + C++17 GDExtension.",
+            summary: "Hierarchical icosphere terrain pipeline running in Godot 4.7 Stable (Jenova) + C++17 GDExtension with unified camera & multi-select controls.",
             bullets: [
-              "Planet Globe (SpaceEngine .sc catalog + sea-level lock).",
-              "L2 Region Triangle (100 km side, 1000-subdiv terrain mesh).",
+              "Planet Globe (SpaceEngine .sc catalog, sea-level lock, brighter L2 grid).",
+              "L2 Region Triangle (~100 km side, 10k × 10m underlying eroded field).",
               "City Grid (3 inner 10×10 km + 7 edge 5×5 km = 10 slots).",
-              "City parcels: 10 m × 10 m pickable grid with 100 m blocks."
+              "City parcels: 10 m × 10 m multi-select grid (Click toggle, Shift rect, Esc clear).",
+              "Unified controls: Right-drag orbit, Middle-drag/wheel zoom, WASD/Arrows pan, '0' center."
             ],
-            source: "Project/src/globe/, Region/, City/"
+            source: "Project/src/globe/, Region/, City/ · VERSION_0.0.5_PROJECT_ARCHIVE.md",
+            children: [
+              {
+                id: "globe_nav_graph",
+                title: "12-Neighbor Nav & 3 Routes",
+                tag: "v0.0.5",
+                version: "v3",
+                status: "built",
+                accent: "#10b981",
+                summary: "Header-only C++17 GlobeNavGraph.h (.gnav v2 cache) enabling triangle-by-triangle pathfinding with 3 route modes.",
+                bullets: [
+                  "12 touching neighbors (3 edge + up to 9 corner-only via CSR table, no narrow-strait jumping).",
+                  "3-tier sea depth (Shallow / Shelf / Deep) + 1.0×→2.5× land terrain cost multiplier.",
+                  "3 routes (1:10 ratio): Air (straight), Water-Max (cyan), Land-Max (orange).",
+                  "Deferred backlog: dredging costs, canals, port transfer penalties, Route 4 (Rational)."
+                ],
+                source: "Project/src/globe/GlobeNavGraph.h + PlanetRendererScript.cpp"
+              },
+              {
+                id: "river_system",
+                title: "3-Layer Heightmap Rivers",
+                tag: "v0.0.5",
+                version: "v3",
+                status: "built",
+                accent: "#10b981",
+                summary: "Pure-heightmap neighbor-aware river system across Globe → Region → City with zero hardcoded datasets.",
+                bullets: [
+                  "Globe: Priority-Flood + canonical edge_notch_t[3] valley notches (Tiers 1/2/3 at 4/18/70 flow).",
+                  "Region: EdgePortals + Catmull-Rom splines (~320 m step) + 4-harmonic warped meandering + shoreline clip.",
+                  "Region seated lift (+18/+24/+32 m) + mitered tapered cerulean ribbons.",
+                  "City: NO floating blue tape — crisp filter_nearest 10 m voxel-like river cells (28/56/130 m wide)."
+                ],
+                source: "GlobeNavGraph.h + RegionRivers.h + CityTerrainView.gd"
+              },
+              {
+                id: "eroded_terrain_10m",
+                title: "10m Eroded Terrain Engine",
+                tag: "v0.0.5",
+                version: "v3",
+                status: "built",
+                accent: "#10b981",
+                summary: "Single source-of-truth RegionTerrainField.h (~10k cells on triangle edge) feeding both Region View and City View (0.000006 m parity).",
+                bullets: [
+                  "Cached 256×256 physical bake (~70 ms): 3×3 base smoothing, Stream-Power gullies, 45k hydraulic droplets, 4 thermal/talus passes.",
+                  "8-octave domain-warped gradient-damped ridged fBm down to ~20 m wavelength (10 m Nyquist).",
+                  "Carves real riverbeds (11/22/40 m deep) and extracts exact 1000×1000 City grids (488 ms).",
+                  "Exports Region 512×512 & City 1000×1000 linear world-space normal + erosion masks."
+                ],
+                source: "RegionTerrainField.h + RegionTerrain.h + RegionCityGrid.h"
+              },
+              {
+                id: "terrain_water_shader",
+                title: "Erosion & Glossy Water Shader",
+                tag: "v0.0.5",
+                version: "v3",
+                status: "built",
+                accent: "#10b981",
+                summary: "Shared eroded_terrain.gdshader delivering geological shading and natural glossy flat water in Region & City views.",
+                bullets: [
+                  "Linear normal_tex (fixed : source_color ~40° gamma-tilt bug).",
+                  "Alluvial loam, slope-gated gully darkening, stratified cliffs & damp riverbanks.",
+                  "Flat (0,1,0) ocean normal hides seabed triangles; 37°-rotated domain-warped fBm wavelets remove dark dots.",
+                  "Glossy sheen (roughness 0.28/0.22) + Fresnel sky reflection + delicate coastal foam rim."
+                ],
+                source: "Project/UI/Shaders/eroded_terrain.gdshader"
+              },
+              {
+                id: "city_tree_scatter",
+                title: "Primitive Tree Scattering",
+                tag: "v0.0.5",
+                version: "v3",
+                status: "built",
+                accent: "#10b981",
+                summary: "Deterministic MultiMeshInstance3D scattering in City View (up to 18,000 trees, 3 draw calls).",
+                bullets: [
+                  "Tapered cylinder trunks, cone pines (higher elevations), sphere broadleaf (valleys & riverbanks).",
+                  "Coprime pseudo-random full-tile traversal eliminates any hard cutoff line.",
+                  "Smooth coastal fade + grove clustering noise + water/river/cliff/alpine exclusions.",
+                  "UI controls: Trees toggle & Density SpinBox (0.0–2.0)."
+                ],
+                source: "Project/src/City/CityTerrainView.gd"
+              }
+            ]
           }
         ]
       },
@@ -1421,6 +1513,20 @@ struct EntityStore {
             source: "TableData.h + MoneyAndDateSystem.h"
           },
           {
+            id: "portrait_hud",
+            title: "In-Game Portrait HUD Card",
+            tag: "v0.0.5",
+            version: "v3",
+            status: "built",
+            accent: "#10b981",
+            summary: "Persistent 160×278 character portrait HUD card mounted upper-left in Session_main.tscn with user://characters/ preset cycling.",
+            bullets: [
+              "Reuses PortraitView.tscn (140×180), displays name, M/F · Fert/Sterile/Post-Op & < n/m > switcher.",
+              "Open design step: wire active character identity/cash/location & stamp onto claimed 10m City lots."
+            ],
+            source: "Project/UI/Components/Portrait/CharacterHudCard.gd/.tscn"
+          },
+          {
             id: "roadmap",
             title: "MVP Core Loop Roadmap",
             status: "mindmap",
@@ -1446,7 +1552,13 @@ struct EntityStore {
     { from: "pop_top9",       to: "manager_pool",    label: "Hire / Fire (exact ¢ payroll)",         color: "#fbbf24", version: "v2" },
     { from: "manager_pool",   to: "exec_role",       label: "Promote star → named Exec",             color: "#c084fc", version: "v2" },
     { from: "manager_pool",   to: "span_of_control", label: "Overload → lag & corruption",           color: "#22d3ee", version: "v2" },
-    { from: "org_core",       to: "manager_pool",    label: "Same pool for Co. & Gov",               color: "#a78bfa", version: "v2" }
+    { from: "org_core",       to: "manager_pool",    label: "Same pool for Co. & Gov",               color: "#a78bfa", version: "v2" },
+    // v0.0.5 (v3) cross-links
+    { from: "river_system",       to: "eroded_terrain_10m", label: "Carves 10m channels & banks",        color: "#10b981", version: "v3" },
+    { from: "river_system",       to: "city_tree_scatter",  label: "Riparian boost & channel exclusion", color: "#10b981", version: "v3" },
+    { from: "eroded_terrain_10m", to: "terrain_water_shader", label: "Linear normals + erosion masks",  color: "#10b981", version: "v3" },
+    { from: "globe_nav_graph",    to: "transport",          label: "Air / Water / Land route costs",     color: "#10b981", version: "v3" },
+    { from: "river_system",       to: "globe_nav_graph",    label: "Shared EdgePortals & .gnav v2",      color: "#10b981", version: "v3" }
   ];
 
   // =========================================================================
@@ -1619,7 +1731,7 @@ struct EntityStore {
 
   let currentView = "unified";
   let activeFilter = "all";
-  let versionMode = "diff"; // diff | v1 | v2 | flat
+  let versionMode = "diff"; // diff | v1 | v2 | v3 | flat
   let showCrossLinks = true;
   let collapsed = new Set();
 
@@ -1681,6 +1793,11 @@ struct EntityStore {
       const vp = document.createElement("span");
       vp.className = "ver-pill v2";
       vp.textContent = "v2 NEW";
+      el.appendChild(vp);
+    } else if (nodeVer === "v3" && currentView === "unified") {
+      const vp = document.createElement("span");
+      vp.className = "ver-pill v3";
+      vp.textContent = "v0.0.5";
       el.appendChild(vp);
     } else if (node.tag) {
       const tag = document.createElement("span");
@@ -2045,6 +2162,7 @@ struct EntityStore {
       if (currentView === "unified") {
         if (versionMode === "v1") verOk = nVer === "v1";
         else if (versionMode === "v2") verOk = nVer === "v2";
+        else if (versionMode === "v3") verOk = nVer === "v3";
       }
       el.classList.toggle("dimmed", !(statusOk && verOk));
     });
