@@ -2,14 +2,33 @@ extends Control
 
 const PortraitCatalog := preload("res://UI/Components/Portrait/PortraitCatalog.gd")
 const CharacterPresetStore := preload("res://UI/Components/Portrait/CharacterPresetStore.gd")
+const CharacterAppearanceStore := preload("res://UI/Components/Portrait/CharacterAppearanceStore.gd")
+
+signal mode_state_changed(has_character: bool, godseye_enabled: bool)
 
 ## CharacterEditor.gd
-## Interactive 3.5:4.5 head-and-shoulders character portrait editor with:
-## - Save/Load character presets (user://characters/)
-## - Biological Sex, Modern Era surgical transition gate, Post-Op flag (forces Sterile), and Fertility Index
-## - Sex-aware default randomizer (no beard for biological or post-op females) while manual controls stay free
+## 3-column 3.5:4.5 Character Editor (usable standalone or embedded inside the Starting Menu's YOU tab):
+## - Left column: Preview + Face/Appearance codes + Save/Load plain-text Appearance file
+## - Middle column: Procedural FACE & APPEARANCE feature dropdowns
+## - Right column: Character Metadata (Name + Biology & Era), saved/loaded as JSON
+## - Supports custom portrait images (freezes procedural codes while active; X clears back to editor)
+## - Supports Character / GODSEYE rule: Character OFF forces GODSEYE ON and freezes the whole editor
 
+@onready var background_rect: ColorRect = %Background
+@onready var root_margin: MarginContainer = %RootMargin
 @onready var back_to_menu_btn: Button = %BackToMenuButton
+@onready var mode_checks_row: HBoxContainer = %ModeChecksRow
+@onready var godseye_check: CheckBox = %GodseyeCheck
+@onready var character_check: CheckBox = %CharacterCheck
+@onready var load_custom_btn: Button = %LoadCustomButton
+@onready var clear_custom_btn: Button = %ClearCustomButton
+@onready var load_metadata_btn: Button = %LoadMetadataButton
+@onready var save_metadata_btn: Button = %SaveMetadataButton
+
+@onready var left_panel: PanelContainer = %LeftPanel
+@onready var features_panel: PanelContainer = %FeaturesPanel
+@onready var metadata_panel: PanelContainer = %MetadataPanel
+
 @onready var main_portrait: Node = %MainPortraitView
 @onready var mini_portrait: Node = %MiniPortraitView
 @onready var recap_label: Label = %RecapLabel
@@ -26,26 +45,44 @@ const CharacterPresetStore := preload("res://UI/Components/Portrait/CharacterPre
 @onready var random_all_btn: Button = %RandomAllButton
 @onready var random_face_btn: Button = %RandomFaceButton
 @onready var random_appearance_btn: Button = %RandomAppearanceButton
-@onready var save_char_btn: Button = %SaveCharacterButton
-@onready var load_char_btn: Button = %LoadCharacterButton
+@onready var save_appearance_btn: Button = %SaveAppearanceButton
+@onready var load_appearance_btn: Button = %LoadAppearanceButton
 @onready var status_label: Label = %StatusLabel
 @onready var controls_vbox: VBoxContainer = %ControlsVBox
+@onready var metadata_vbox: VBoxContainer = %MetadataVBox
 
 var _rng := RandomNumberGenerator.new()
 var _face: Dictionary = {}
 var _appearance: Dictionary = {}
 var _locks: Dictionary = {}
 
-# Explicit biological & era-gated simulation properties
+# Appearance state (plain-text file)
+var _custom_portrait_enabled: bool = false
+var _custom_portrait_path: String = ""
+var _custom_portrait_texture: Texture2D = null
+
+# Metadata & mode state (JSON)
+var _has_character: bool = true
+var _godseye_enabled: bool = false
+var _superman_enabled: bool = false
+var _character_locked_on: bool = false
+var _embedded_mode: bool = false
+
 var _biological_sex: String = "male"
 var _modern_era_enabled: bool = false
 var _post_op_transition: bool = false
 var _fertility_index: float = 0.85
 var _non_post_op_fertility: float = 0.85
 var _current_character_name: String = ""
+var _age_years: int = 25
+var _balance_cents: int = 0
 
 # UI bindings
 var _field_widgets: Dictionary = {}
+var _meta_name_edit: LineEdit
+var _meta_age_spin: SpinBox
+var _meta_balance_edit: LineEdit
+var _meta_balance_hint: Label
 var _bio_sex_opt: OptionButton
 var _bio_sex_lock_btn: Button
 var _modern_era_check: CheckButton
@@ -56,13 +93,21 @@ var _fertility_lock_btn: Button
 var _rule_hint_label: Label
 var _syncing_ui: bool = false
 
-# Save / Load dialogs
-var _save_dialog: ConfirmationDialog
-var _save_name_edit: LineEdit
-var _save_overwrite_check: CheckBox
-var _load_dialog: ConfirmationDialog
-var _load_list: ItemList
-var _delete_preset_btn: Button
+# Dialogs
+var _custom_image_dialog: FileDialog
+var _save_meta_dialog: ConfirmationDialog
+var _save_meta_name_edit: LineEdit
+var _save_meta_overwrite_check: CheckBox
+var _load_meta_dialog: ConfirmationDialog
+var _load_meta_list: ItemList
+var _delete_meta_btn: Button
+
+var _save_app_dialog: ConfirmationDialog
+var _save_app_name_edit: LineEdit
+var _save_app_overwrite_check: CheckBox
+var _load_app_dialog: ConfirmationDialog
+var _load_app_list: ItemList
+var _delete_app_btn: Button
 
 
 func _ready() -> void:
@@ -71,23 +116,127 @@ func _ready() -> void:
 	_face = PortraitCatalog.default_face()
 	_appearance = PortraitCatalog.default_appearance()
 
-	_build_controls()
+	_build_feature_controls()
+	_build_metadata_controls()
 	_build_dialogs()
+	_apply_clear_checkbox_icons()
 	_connect_signals()
+	_apply_mode_ui()
 	_sync_ui_and_render()
+
+
+func _make_checkbox_texture(symbol: String, border_hex: String, fill_hex: String, fg_hex: String) -> ImageTexture:
+	var svg := ""
+	if symbol == "check":
+		svg = '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 18 18">' \
+			+ '<rect x="1.5" y="1.5" width="15" height="15" rx="3" fill="%s" stroke="%s" stroke-width="1.8"/>' % [fill_hex, border_hex] \
+			+ '<path d="M4.5 9.2 L7.6 12.4 L13.6 5.6" fill="none" stroke="%s" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>' % fg_hex \
+			+ '</svg>'
+	else:
+		svg = '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 18 18">' \
+			+ '<rect x="1.5" y="1.5" width="15" height="15" rx="3" fill="%s" stroke="%s" stroke-width="1.8"/>' % [fill_hex, border_hex] \
+			+ '<path d="M5.4 5.4 L12.6 12.6 M12.6 5.4 L5.4 12.6" fill="none" stroke="%s" stroke-width="2.0" stroke-linecap="round"/>' % fg_hex \
+			+ '</svg>'
+	var img := Image.new()
+	img.load_svg_from_string(svg, 1.0)
+	return ImageTexture.create_from_image(img)
+
+
+func _apply_clear_checkbox_icons() -> void:
+	var unchecked_tex := _make_checkbox_texture("x", "#6e7f98", "#131922", "#d96b6b")
+	var unchecked_dis := _make_checkbox_texture("x", "#4a5568", "#10141b", "#7a4a4a")
+	var checked_green := _make_checkbox_texture("check", "#5bd183", "#153224", "#8cf5ad")
+	var checked_green_dis := _make_checkbox_texture("check", "#4c8f64", "#12241b", "#6db584")
+	var checked_gold := _make_checkbox_texture("check", "#f5c84c", "#332812", "#ffe28a")
+	var checked_gold_dis := _make_checkbox_texture("check", "#e0b545", "#2d2310", "#f7d778")
+
+	for cb in [character_check, free_style_check]:
+		if cb == null:
+			continue
+		cb.add_theme_icon_override("unchecked", unchecked_tex)
+		cb.add_theme_icon_override("unchecked_disabled", unchecked_dis)
+		cb.add_theme_icon_override("checked", checked_green)
+		cb.add_theme_icon_override("checked_disabled", checked_green_dis)
+
+	if godseye_check != null:
+		godseye_check.add_theme_icon_override("unchecked", unchecked_tex)
+		godseye_check.add_theme_icon_override("unchecked_disabled", unchecked_dis)
+		godseye_check.add_theme_icon_override("checked", checked_gold)
+		godseye_check.add_theme_icon_override("checked_disabled", checked_gold_dis)
+
+
+func set_embedded_mode(embedded: bool, lock_character_on: bool = false) -> void:
+	_embedded_mode = embedded
+	_character_locked_on = lock_character_on
+	if not is_node_ready():
+		call_deferred("_apply_mode_ui")
+		return
+	_apply_mode_ui()
+
+
+func set_mode_state(has_character: bool, godseye_enabled: bool) -> void:
+	_has_character = true if _character_locked_on else has_character
+	_godseye_enabled = true if not _has_character else godseye_enabled
+	if is_node_ready():
+		_apply_mode_ui()
+		_update_freeze_state()
+
+
+func get_has_character() -> bool:
+	return _has_character
+
+
+func get_godseye_enabled() -> bool:
+	return (not _has_character) or _godseye_enabled
+
+
+func _apply_mode_ui() -> void:
+	if back_to_menu_btn:
+		back_to_menu_btn.visible = not _embedded_mode
+	if background_rect:
+		background_rect.visible = not _embedded_mode
+	if mode_checks_row:
+		mode_checks_row.visible = _embedded_mode
+	if root_margin:
+		var pad := 4 if _embedded_mode else 12
+		root_margin.add_theme_constant_override("margin_left", pad)
+		root_margin.add_theme_constant_override("margin_top", pad)
+		root_margin.add_theme_constant_override("margin_right", pad)
+		root_margin.add_theme_constant_override("margin_bottom", pad)
+	_syncing_ui = true
+	if character_check:
+		character_check.button_pressed = _has_character
+		character_check.disabled = _character_locked_on
+	if godseye_check:
+		if not _has_character:
+			_godseye_enabled = true
+			godseye_check.button_pressed = true
+			godseye_check.disabled = true
+		else:
+			godseye_check.disabled = false
+			godseye_check.button_pressed = _godseye_enabled
+	_syncing_ui = false
+	_update_freeze_state()
 
 
 func _connect_signals() -> void:
 	back_to_menu_btn.pressed.connect(func():
 		get_tree().change_scene_to_file("res://UI/Menus/MainMenu.tscn")
 	)
+	character_check.toggled.connect(_on_character_check_toggled)
+	godseye_check.toggled.connect(_on_godseye_check_toggled)
+	load_custom_btn.pressed.connect(func(): _custom_image_dialog.popup_centered_ratio(0.6))
+	clear_custom_btn.pressed.connect(_on_clear_custom_portrait)
+	load_metadata_btn.pressed.connect(_on_load_metadata_pressed)
+	save_metadata_btn.pressed.connect(_on_save_metadata_pressed)
+
 	random_all_btn.pressed.connect(_on_random_all_pressed)
 	random_face_btn.pressed.connect(_on_random_face_pressed)
 	random_appearance_btn.pressed.connect(_on_random_appearance_pressed)
 	free_style_check.toggled.connect(func(_v): _update_biology_ui())
 
-	save_char_btn.pressed.connect(_on_save_character_pressed)
-	load_char_btn.pressed.connect(_on_load_character_pressed)
+	save_appearance_btn.pressed.connect(_on_save_appearance_pressed)
+	load_appearance_btn.pressed.connect(_on_load_appearance_pressed)
 
 	apply_face_btn.pressed.connect(_on_apply_face_code)
 	face_code_edit.text_submitted.connect(func(_t): _on_apply_face_code())
@@ -104,23 +253,51 @@ func _connect_signals() -> void:
 	)
 
 
-func _build_controls() -> void:
+func _on_character_check_toggled(pressed: bool) -> void:
+	if _syncing_ui:
+		return
+	if _character_locked_on and not pressed:
+		_syncing_ui = true
+		character_check.button_pressed = true
+		_syncing_ui = false
+		return
+	_has_character = pressed
+	if not _has_character:
+		_godseye_enabled = true
+	_apply_mode_ui()
+	_set_status(
+		"Character enabled." if _has_character
+		else "Observer mode: Character disabled, GODSEYE forced ON (editor frozen)."
+	)
+	mode_state_changed.emit(_has_character, get_godseye_enabled())
+
+
+func _on_godseye_check_toggled(pressed: bool) -> void:
+	if _syncing_ui:
+		return
+	if not _has_character:
+		_syncing_ui = true
+		godseye_check.button_pressed = true
+		_syncing_ui = false
+		return
+	_godseye_enabled = pressed
+	_set_status("GODSEYE %s." % ("ON" if _godseye_enabled else "OFF"))
+	mode_state_changed.emit(_has_character, get_godseye_enabled())
+
+
+func _build_feature_controls() -> void:
 	for child in controls_vbox.get_children():
 		child.queue_free()
 	_field_widgets.clear()
 
-	_add_section_header("BIOLOGY & ERA  (Reproduction & Transition State)")
-	_build_biology_controls()
-	controls_vbox.add_child(HSeparator.new())
-
-	_add_section_header("FACE  (Identity / Genetics)")
+	_add_section_header(controls_vbox, "FACE  (Identity / Genetics)")
 	for field in PortraitCatalog.FACE_FIELDS:
-		_add_field_row(field, true)
+		_add_field_row(controls_vbox, field, true)
 
 	controls_vbox.add_child(HSeparator.new())
-	_add_section_header("APPEARANCE  (Style / Disguise — Unrestricted)")
+	_add_section_header(controls_vbox, "APPEARANCE  (Style / Disguise — Unrestricted)")
 	for field in PortraitCatalog.APPEARANCE_FIELDS:
-		_add_field_row(field, false)
+		_add_field_row(controls_vbox, field, false)
 
 	var note := Label.new()
 	note.text = "Clothes / shoulders layer reserved for future update (appends to Appearance Code cleanly)."
@@ -130,22 +307,113 @@ func _build_controls() -> void:
 	controls_vbox.add_child(note)
 
 
-func _build_biology_controls() -> void:
+func _build_metadata_controls() -> void:
+	for child in metadata_vbox.get_children():
+		child.queue_free()
+
+	_add_section_header(metadata_vbox, "IDENTITY")
+	var name_row := HBoxContainer.new()
+	name_row.add_theme_constant_override("separation", 6)
+	metadata_vbox.add_child(name_row)
+
+	var name_lbl := Label.new()
+	name_lbl.text = "Name"
+	name_lbl.custom_minimum_size = Vector2(60, 0)
+	name_row.add_child(name_lbl)
+
+	_meta_name_edit = LineEdit.new()
+	_meta_name_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_meta_name_edit.placeholder_text = "Player character name..."
+	_meta_name_edit.text_changed.connect(func(new_text: String):
+		if _syncing_ui:
+			return
+		_current_character_name = new_text.strip_edges()
+		_update_biology_ui()
+	)
+	name_row.add_child(_meta_name_edit)
+
+	# Age (integer years)
+	var age_row := HBoxContainer.new()
+	age_row.add_theme_constant_override("separation", 6)
+	metadata_vbox.add_child(age_row)
+
+	var age_lbl := Label.new()
+	age_lbl.text = "Age"
+	age_lbl.custom_minimum_size = Vector2(60, 0)
+	age_row.add_child(age_lbl)
+
+	_meta_age_spin = SpinBox.new()
+	_meta_age_spin.min_value = 0
+	_meta_age_spin.max_value = 150
+	_meta_age_spin.step = 1
+	_meta_age_spin.value = _age_years
+	_meta_age_spin.suffix = " yrs"
+	_meta_age_spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_meta_age_spin.value_changed.connect(func(v: float):
+		if _syncing_ui:
+			return
+		_age_years = clampi(int(round(v)), 0, 150)
+		_update_biology_ui()
+	)
+	age_row.add_child(_meta_age_spin)
+
+	# Money Balance (exact integer cents stored internally; UI accepts $ + dot/comma decimals)
+	var bal_row := HBoxContainer.new()
+	bal_row.add_theme_constant_override("separation", 6)
+	metadata_vbox.add_child(bal_row)
+
+	var bal_lbl := Label.new()
+	bal_lbl.text = "Balance"
+	bal_lbl.custom_minimum_size = Vector2(60, 0)
+	bal_row.add_child(bal_lbl)
+
+	_meta_balance_edit = LineEdit.new()
+	_meta_balance_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_meta_balance_edit.placeholder_text = "$0.00"
+	_meta_balance_edit.text = _format_cents(_balance_cents)
+	_meta_balance_edit.tooltip_text = "Starting money balance (stored as exact integer cents). Accepts optional $, dot or comma decimals."
+	_meta_balance_edit.text_submitted.connect(func(_t: String): _commit_balance_input())
+	_meta_balance_edit.focus_exited.connect(_commit_balance_input)
+	_meta_balance_edit.text_changed.connect(func(t: String):
+		if _syncing_ui:
+			return
+		var parsed := _parse_dollars_to_cents(t)
+		if parsed.get("ok", false):
+			_balance_cents = int(parsed["cents"])
+			if _meta_balance_hint:
+				_meta_balance_hint.text = "Stored: %s (%d cents)" % [_format_cents(_balance_cents), _balance_cents]
+				_meta_balance_hint.add_theme_color_override("font_color", Color(0.55, 0.78, 0.65, 1.0))
+			_update_recap_only()
+		elif _meta_balance_hint:
+			_meta_balance_hint.text = str(parsed.get("error", "Invalid amount"))
+			_meta_balance_hint.add_theme_color_override("font_color", Color(0.95, 0.50, 0.45, 1.0))
+	)
+	bal_row.add_child(_meta_balance_edit)
+
+	_meta_balance_hint = Label.new()
+	_meta_balance_hint.text = "Stored: %s (%d cents)" % [_format_cents(_balance_cents), _balance_cents]
+	_meta_balance_hint.add_theme_color_override("font_color", Color(0.55, 0.65, 0.75, 1.0))
+	_meta_balance_hint.add_theme_font_size_override("font_size", 10)
+	metadata_vbox.add_child(_meta_balance_hint)
+
+	metadata_vbox.add_child(HSeparator.new())
+	_add_section_header(metadata_vbox, "BIOLOGY & ERA  (Reproduction & Transition State)")
+
 	# Biological Sex row
 	var sex_row := HBoxContainer.new()
 	sex_row.add_theme_constant_override("separation", 6)
-	controls_vbox.add_child(sex_row)
+	metadata_vbox.add_child(sex_row)
 
 	var sex_lbl := Label.new()
 	sex_lbl.text = "Bio Sex"
-	sex_lbl.custom_minimum_size = Vector2(78, 0)
+	sex_lbl.custom_minimum_size = Vector2(68, 0)
 	sex_row.add_child(sex_lbl)
 
 	_bio_sex_lock_btn = _make_lock_button("bio_sex")
 	sex_row.add_child(_bio_sex_lock_btn)
 
 	_bio_sex_opt = OptionButton.new()
-	_bio_sex_opt.custom_minimum_size = Vector2(140, 28)
+	_bio_sex_opt.custom_minimum_size = Vector2(130, 28)
 	_bio_sex_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_bio_sex_opt.add_item("Male (Biological)", 0)
 	_bio_sex_opt.add_item("Female (Biological)", 1)
@@ -159,11 +427,7 @@ func _build_biology_controls() -> void:
 	)
 	sex_row.add_child(_bio_sex_opt)
 
-	# Modern Era + Post-Op Transition row
-	var era_row := HBoxContainer.new()
-	era_row.add_theme_constant_override("separation", 12)
-	controls_vbox.add_child(era_row)
-
+	# Modern Era + Post-Op Transition rows (compact wrap for 390px column)
 	_modern_era_check = CheckButton.new()
 	_modern_era_check.text = "Modern Era (Trans Tech)"
 	_modern_era_check.tooltip_text = "Before modern surgical tech, post-op transition is unavailable."
@@ -176,7 +440,7 @@ func _build_biology_controls() -> void:
 			_apply_sex_presentation_cues()
 		_sync_ui_and_render()
 	)
-	era_row.add_child(_modern_era_check)
+	metadata_vbox.add_child(_modern_era_check)
 
 	_post_op_check = CheckButton.new()
 	_post_op_check.text = "Post-Op Transitioned"
@@ -188,16 +452,16 @@ func _build_biology_controls() -> void:
 		_apply_sex_presentation_cues()
 		_sync_ui_and_render()
 	)
-	era_row.add_child(_post_op_check)
+	metadata_vbox.add_child(_post_op_check)
 
 	# Fertility Index row
 	var fert_row := HBoxContainer.new()
 	fert_row.add_theme_constant_override("separation", 6)
-	controls_vbox.add_child(fert_row)
+	metadata_vbox.add_child(fert_row)
 
 	var fert_lbl := Label.new()
 	fert_lbl.text = "Fertility"
-	fert_lbl.custom_minimum_size = Vector2(78, 0)
+	fert_lbl.custom_minimum_size = Vector2(68, 0)
 	fert_row.add_child(fert_lbl)
 
 	_fertility_lock_btn = _make_lock_button("fertility")
@@ -208,7 +472,7 @@ func _build_biology_controls() -> void:
 	_fertility_slider.max_value = 1.0
 	_fertility_slider.step = 0.01
 	_fertility_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_fertility_slider.custom_minimum_size = Vector2(110, 24)
+	_fertility_slider.custom_minimum_size = Vector2(96, 24)
 	_fertility_slider.value_changed.connect(func(val: float):
 		if _syncing_ui or _post_op_transition:
 			return
@@ -219,7 +483,7 @@ func _build_biology_controls() -> void:
 	fert_row.add_child(_fertility_slider)
 
 	_fertility_val_label = Label.new()
-	_fertility_val_label.custom_minimum_size = Vector2(128, 0)
+	_fertility_val_label.custom_minimum_size = Vector2(118, 0)
 	_fertility_val_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	fert_row.add_child(_fertility_val_label)
 
@@ -227,7 +491,7 @@ func _build_biology_controls() -> void:
 	_rule_hint_label.add_theme_color_override("font_color", Color(0.58, 0.66, 0.76, 1.0))
 	_rule_hint_label.add_theme_font_size_override("font_size", 11)
 	_rule_hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	controls_vbox.add_child(_rule_hint_label)
+	metadata_vbox.add_child(_rule_hint_label)
 
 
 func _set_post_op(enabled: bool) -> void:
@@ -244,67 +508,121 @@ func _set_post_op(enabled: bool) -> void:
 
 
 func _build_dialogs() -> void:
-	# Save Dialog
-	_save_dialog = ConfirmationDialog.new()
-	_save_dialog.title = "Save Character Preset"
-	_save_dialog.ok_button_text = "Save"
+	# Custom portrait image picker
+	_custom_image_dialog = FileDialog.new()
+	_custom_image_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
+	_custom_image_dialog.access = FileDialog.ACCESS_FILESYSTEM
+	_custom_image_dialog.title = "Select Custom Portrait Image"
+	_custom_image_dialog.filters = PackedStringArray(["*.png, *.jpg, *.jpeg, *.webp, *.bmp ; Image Files"])
+	_custom_image_dialog.file_selected.connect(_on_custom_image_selected)
+	add_child(_custom_image_dialog)
+
+	# Save Metadata (JSON) dialog
+	_save_meta_dialog = ConfirmationDialog.new()
+	_save_meta_dialog.title = "Save Character Metadata (JSON)"
+	_save_meta_dialog.ok_button_text = "Save"
 	var sv := VBoxContainer.new()
 	sv.custom_minimum_size = Vector2(360, 0)
 	sv.add_theme_constant_override("separation", 8)
 	var slbl := Label.new()
 	slbl.text = "Character Name:"
 	sv.add_child(slbl)
-	_save_name_edit = LineEdit.new()
-	_save_name_edit.placeholder_text = "e.g. Kira Vance"
-	sv.add_child(_save_name_edit)
-	_save_overwrite_check = CheckBox.new()
-	_save_overwrite_check.text = "Replace existing file if same name"
-	_save_overwrite_check.button_pressed = false
-	sv.add_child(_save_overwrite_check)
-	_save_dialog.add_child(sv)
-	_save_dialog.confirmed.connect(_on_save_confirmed)
-	_save_name_edit.text_submitted.connect(func(_t):
-		_save_dialog.hide()
-		_on_save_confirmed()
+	_save_meta_name_edit = LineEdit.new()
+	_save_meta_name_edit.placeholder_text = "e.g. Kira Vance"
+	sv.add_child(_save_meta_name_edit)
+	_save_meta_overwrite_check = CheckBox.new()
+	_save_meta_overwrite_check.text = "Replace existing file if same name"
+	sv.add_child(_save_meta_overwrite_check)
+	_save_meta_dialog.add_child(sv)
+	_save_meta_dialog.confirmed.connect(_on_save_metadata_confirmed)
+	_save_meta_name_edit.text_submitted.connect(func(_t):
+		_save_meta_dialog.hide()
+		_on_save_metadata_confirmed()
 	)
-	add_child(_save_dialog)
+	add_child(_save_meta_dialog)
 
-	# Load Dialog
-	_load_dialog = ConfirmationDialog.new()
-	_load_dialog.title = "Load Saved Character"
-	_load_dialog.ok_button_text = "Load Selected"
+	# Load Metadata (JSON) dialog
+	_load_meta_dialog = ConfirmationDialog.new()
+	_load_meta_dialog.title = "Load Character Metadata (JSON)"
+	_load_meta_dialog.ok_button_text = "Load Selected"
 	var lv := VBoxContainer.new()
-	lv.custom_minimum_size = Vector2(480, 280)
+	lv.custom_minimum_size = Vector2(500, 280)
 	lv.add_theme_constant_override("separation", 8)
-	_load_list = ItemList.new()
-	_load_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_load_list.item_activated.connect(func(_idx):
-		_load_dialog.hide()
-		_on_load_confirmed()
+	_load_meta_list = ItemList.new()
+	_load_meta_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_load_meta_list.item_activated.connect(func(_idx):
+		_load_meta_dialog.hide()
+		_on_load_metadata_confirmed()
 	)
-	lv.add_child(_load_list)
-	_delete_preset_btn = Button.new()
-	_delete_preset_btn.text = "Delete Selected"
-	_delete_preset_btn.pressed.connect(_on_delete_preset_pressed)
-	lv.add_child(_delete_preset_btn)
-	_load_dialog.add_child(lv)
-	_load_dialog.confirmed.connect(_on_load_confirmed)
-	add_child(_load_dialog)
+	lv.add_child(_load_meta_list)
+	_delete_meta_btn = Button.new()
+	_delete_meta_btn.text = "Delete Selected"
+	_delete_meta_btn.pressed.connect(_on_delete_metadata_pressed)
+	lv.add_child(_delete_meta_btn)
+	_load_meta_dialog.add_child(lv)
+	_load_meta_dialog.confirmed.connect(_on_load_metadata_confirmed)
+	add_child(_load_meta_dialog)
+
+	# Save Appearance (plain text) dialog
+	_save_app_dialog = ConfirmationDialog.new()
+	_save_app_dialog.title = "Save Appearance File (.txt)"
+	_save_app_dialog.ok_button_text = "Save"
+	var av := VBoxContainer.new()
+	av.custom_minimum_size = Vector2(360, 0)
+	av.add_theme_constant_override("separation", 8)
+	var albl := Label.new()
+	albl.text = "Appearance File Name:"
+	av.add_child(albl)
+	_save_app_name_edit = LineEdit.new()
+	_save_app_name_edit.placeholder_text = "e.g. default_look"
+	av.add_child(_save_app_name_edit)
+	_save_app_overwrite_check = CheckBox.new()
+	_save_app_overwrite_check.text = "Replace existing file if same name"
+	av.add_child(_save_app_overwrite_check)
+	_save_app_dialog.add_child(av)
+	_save_app_dialog.confirmed.connect(_on_save_appearance_confirmed)
+	_save_app_name_edit.text_submitted.connect(func(_t):
+		_save_app_dialog.hide()
+		_on_save_appearance_confirmed()
+	)
+	add_child(_save_app_dialog)
+
+	# Load Appearance (plain text) dialog
+	_load_app_dialog = ConfirmationDialog.new()
+	_load_app_dialog.title = "Load Appearance File (.txt)"
+	_load_app_dialog.ok_button_text = "Load Selected"
+	var alv := VBoxContainer.new()
+	alv.custom_minimum_size = Vector2(500, 260)
+	alv.add_theme_constant_override("separation", 8)
+	_load_app_list = ItemList.new()
+	_load_app_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_load_app_list.item_activated.connect(func(_idx):
+		_load_app_dialog.hide()
+		_on_load_appearance_confirmed()
+	)
+	alv.add_child(_load_app_list)
+	_delete_app_btn = Button.new()
+	_delete_app_btn.text = "Delete Selected"
+	_delete_app_btn.pressed.connect(_on_delete_appearance_pressed)
+	alv.add_child(_delete_app_btn)
+	_load_app_dialog.add_child(alv)
+	_load_app_dialog.confirmed.connect(_on_load_appearance_confirmed)
+	add_child(_load_app_dialog)
 
 
-func _add_section_header(title: String) -> void:
+func _add_section_header(parent: VBoxContainer, title: String) -> void:
 	var lbl := Label.new()
 	lbl.text = title
-	lbl.add_theme_font_size_override("font_size", 14)
+	lbl.add_theme_font_size_override("font_size", 13)
 	lbl.add_theme_color_override("font_color", Color(0.68, 0.80, 0.96, 1.0))
-	controls_vbox.add_child(lbl)
+	parent.add_child(lbl)
 
 
 func _make_lock_button(lock_key: String) -> Button:
 	var lock_btn := Button.new()
 	lock_btn.text = "Lock"
 	lock_btn.toggle_mode = true
-	lock_btn.custom_minimum_size = Vector2(48, 28)
+	lock_btn.custom_minimum_size = Vector2(46, 26)
 	lock_btn.tooltip_text = "Keep this trait unchanged when randomizing"
 	lock_btn.toggled.connect(func(pressed: bool):
 		_locks[lock_key] = pressed
@@ -313,22 +631,22 @@ func _make_lock_button(lock_key: String) -> Button:
 	return lock_btn
 
 
-func _add_field_row(field: Dictionary, is_face: bool) -> void:
+func _add_field_row(parent: VBoxContainer, field: Dictionary, is_face: bool) -> void:
 	var key: String = field["key"]
 	var min_v: int = int(field["min"])
 	var max_v: int = maxi(min_v, PortraitCatalog.get_field_max(field))
 
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 4)
-	controls_vbox.add_child(box)
+	box.add_theme_constant_override("separation", 3)
+	parent.add_child(box)
 
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 6)
+	row.add_theme_constant_override("separation", 5)
 	box.add_child(row)
 
 	var lbl := Label.new()
 	lbl.text = str(field["label"])
-	lbl.custom_minimum_size = Vector2(78, 0)
+	lbl.custom_minimum_size = Vector2(72, 0)
 	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	row.add_child(lbl)
 
@@ -337,13 +655,13 @@ func _add_field_row(field: Dictionary, is_face: bool) -> void:
 
 	var prev_btn := Button.new()
 	prev_btn.text = "<"
-	prev_btn.custom_minimum_size = Vector2(28, 28)
+	prev_btn.custom_minimum_size = Vector2(26, 26)
 	prev_btn.pressed.connect(func(): _step_field(key, is_face, min_v, max_v, -1))
 	row.add_child(prev_btn)
 
 	var opt_btn := OptionButton.new()
 	opt_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	opt_btn.custom_minimum_size = Vector2(140, 28)
+	opt_btn.custom_minimum_size = Vector2(120, 26)
 	var labels := PortraitCatalog.get_option_labels(field)
 	for i in range(labels.size()):
 		var val := min_v + i
@@ -357,7 +675,7 @@ func _add_field_row(field: Dictionary, is_face: bool) -> void:
 
 	var next_btn := Button.new()
 	next_btn.text = ">"
-	next_btn.custom_minimum_size = Vector2(28, 28)
+	next_btn.custom_minimum_size = Vector2(26, 26)
 	next_btn.pressed.connect(func(): _step_field(key, is_face, min_v, max_v, 1))
 	row.add_child(next_btn)
 
@@ -366,7 +684,7 @@ func _add_field_row(field: Dictionary, is_face: bool) -> void:
 		var swatch_row := HBoxContainer.new()
 		swatch_row.add_theme_constant_override("separation", 4)
 		var spacer := Control.new()
-		spacer.custom_minimum_size = Vector2(134, 0)
+		spacer.custom_minimum_size = Vector2(124, 0)
 		swatch_row.add_child(spacer)
 
 		var pal := _get_palette(str(field["palette"]))
@@ -383,13 +701,15 @@ func _add_field_row(field: Dictionary, is_face: bool) -> void:
 		"is_face": is_face,
 		"option_btn": opt_btn,
 		"lock_btn": lock_btn,
+		"prev_btn": prev_btn,
+		"next_btn": next_btn,
 		"swatch_btns": swatch_btns,
 	}
 
 
 func _make_swatch_button(hex: String, tooltip: String) -> Button:
 	var btn := Button.new()
-	btn.custom_minimum_size = Vector2(22, 18)
+	btn.custom_minimum_size = Vector2(20, 17)
 	btn.tooltip_text = tooltip
 	var col := Color.html("#" + hex)
 
@@ -444,6 +764,126 @@ func _set_field_value(key: String, is_face: bool, val: int) -> void:
 	_sync_ui_and_render()
 
 
+# -----------------------------------------------------------------------------
+# CUSTOM PORTRAIT IMAGE
+# -----------------------------------------------------------------------------
+
+func _on_custom_image_selected(path: String) -> void:
+	var res := CharacterAppearanceStore.load_custom_image(path)
+	if not res.get("ok", false):
+		_custom_portrait_enabled = false
+		_custom_portrait_path = ""
+		_custom_portrait_texture = null
+		_update_freeze_state()
+		_set_status("Custom image failed: " + str(res.get("error", "invalid image")))
+		return
+
+	_custom_portrait_enabled = true
+	_custom_portrait_path = str(res["path"])
+	_custom_portrait_texture = res["texture"]
+	_sync_ui_and_render()
+	_set_status("Loaded custom portrait: %s (codes frozen)" % _custom_portrait_path.get_file())
+
+
+func _on_clear_custom_portrait() -> void:
+	_custom_portrait_enabled = false
+	_custom_portrait_path = ""
+	_custom_portrait_texture = null
+	_sync_ui_and_render()
+	_set_status("Cleared custom portrait — procedural editor re-enabled.")
+
+
+func is_custom_portrait_active() -> bool:
+	return _custom_portrait_enabled and _custom_portrait_texture != null
+
+
+func _apply_custom_or_fallback(use_custom: bool, path: String) -> String:
+	if not use_custom:
+		_custom_portrait_enabled = false
+		_custom_portrait_path = ""
+		_custom_portrait_texture = null
+		return ""
+	var res := CharacterAppearanceStore.load_custom_image(path)
+	if res.get("ok", false):
+		_custom_portrait_enabled = true
+		_custom_portrait_path = str(res["path"])
+		_custom_portrait_texture = res["texture"]
+		return ""
+	_custom_portrait_enabled = false
+	_custom_portrait_path = path
+	_custom_portrait_texture = null
+	return str(res.get("error", "Custom image missing; fell back to codes."))
+
+
+func _update_freeze_state() -> void:
+	if not is_node_ready():
+		return
+	var char_frozen := not _has_character
+	var custom_active := is_custom_portrait_active()
+	var codes_frozen := char_frozen or custom_active
+
+	var dim_all := Color(0.55, 0.55, 0.55, 0.65)
+	var normal_col := Color(1, 1, 1, 1)
+
+	left_panel.modulate = dim_all if char_frozen else normal_col
+	features_panel.modulate = dim_all if codes_frozen else normal_col
+	metadata_panel.modulate = dim_all if char_frozen else normal_col
+
+	load_custom_btn.disabled = char_frozen
+	load_custom_btn.text = ("Custom: %s" % _custom_portrait_path.get_file()) if custom_active else "Load Custom:"
+	clear_custom_btn.visible = custom_active
+	clear_custom_btn.disabled = char_frozen
+	load_metadata_btn.disabled = char_frozen
+	save_metadata_btn.disabled = char_frozen
+
+	# Procedural portrait controls (frozen when Character OFF OR valid Custom image active)
+	face_code_edit.editable = not codes_frozen
+	apply_face_btn.disabled = codes_frozen
+	copy_face_btn.disabled = char_frozen
+	appearance_code_edit.editable = not codes_frozen
+	apply_appearance_btn.disabled = codes_frozen
+	copy_appearance_btn.disabled = char_frozen
+	free_style_check.disabled = codes_frozen
+	random_all_btn.disabled = codes_frozen
+	random_face_btn.disabled = codes_frozen
+	random_appearance_btn.disabled = codes_frozen
+	save_appearance_btn.disabled = char_frozen
+	load_appearance_btn.disabled = char_frozen
+
+	for key in _field_widgets.keys():
+		var w: Dictionary = _field_widgets[key]
+		(w["option_btn"] as OptionButton).disabled = codes_frozen
+		(w["lock_btn"] as Button).disabled = codes_frozen
+		(w["prev_btn"] as Button).disabled = codes_frozen
+		(w["next_btn"] as Button).disabled = codes_frozen
+		for sw in w["swatch_btns"]:
+			(sw as Button).disabled = codes_frozen
+
+	# Metadata controls (frozen only when Character OFF)
+	if _meta_name_edit:
+		_meta_name_edit.editable = not char_frozen
+	if _meta_age_spin:
+		_meta_age_spin.editable = not char_frozen
+	if _meta_balance_edit:
+		_meta_balance_edit.editable = not char_frozen
+	if _bio_sex_opt:
+		_bio_sex_opt.disabled = char_frozen
+	if _bio_sex_lock_btn:
+		_bio_sex_lock_btn.disabled = char_frozen
+	if _modern_era_check:
+		_modern_era_check.disabled = char_frozen
+	if _post_op_check:
+		_post_op_check.disabled = char_frozen or (not _modern_era_enabled)
+	if _fertility_slider:
+		_fertility_slider.editable = (not char_frozen) and (not _post_op_transition)
+	if _fertility_lock_btn:
+		_fertility_lock_btn.disabled = char_frozen
+
+
+# -----------------------------------------------------------------------------
+# RANDOMIZERS & CODE APPLY
+# -----------------------------------------------------------------------------
+
 func _on_random_all_pressed() -> void:
 	if not _locks.get("bio_sex", false):
 		_biological_sex = "female" if _rng.randf() < 0.5 else "male"
@@ -492,43 +932,213 @@ func _on_apply_appearance_code() -> void:
 	_set_status("Applied Appearance Code: " + appearance_code_edit.text)
 
 
-func _on_save_character_pressed() -> void:
-	if _current_character_name.is_empty():
-		_save_name_edit.text = "Char_%s" % PortraitCatalog.encode_face(_face).substr(0, 6)
-	else:
-		_save_name_edit.text = _current_character_name
-	_save_overwrite_check.button_pressed = false
-	_save_dialog.popup_centered()
-	_save_name_edit.grab_focus()
-	_save_name_edit.select_all()
+# -----------------------------------------------------------------------------
+# APPEARANCE SAVE / LOAD (PLAIN TEXT .txt)
+# -----------------------------------------------------------------------------
 
-
-func _on_save_confirmed() -> void:
-	var preset := {
-		"name": _save_name_edit.text.strip_edges(),
-		"biological_sex": _biological_sex,
-		"modern_era": _modern_era_enabled,
-		"post_op_transition": _post_op_transition,
-		"fertility_index": get_effective_fertility(),
+func get_appearance_data() -> Dictionary:
+	return {
+		"custom_portrait": is_custom_portrait_active(),
+		"custom_portrait_path": _custom_portrait_path if is_custom_portrait_active() else "",
 		"face_code": PortraitCatalog.encode_face(_face),
 		"appearance_code": PortraitCatalog.encode_appearance(_appearance),
 	}
-	var res := CharacterPresetStore.save_preset(preset, _save_overwrite_check.button_pressed)
+
+
+func _on_save_appearance_pressed() -> void:
+	_save_app_name_edit.text = (
+		_current_character_name if not _current_character_name.is_empty()
+		else "look_%s" % PortraitCatalog.encode_face(_face).substr(0, 6)
+	)
+	_save_app_overwrite_check.button_pressed = false
+	_save_app_dialog.popup_centered()
+	_save_app_name_edit.grab_focus()
+	_save_app_name_edit.select_all()
+
+
+func _on_save_appearance_confirmed() -> void:
+	var res := CharacterAppearanceStore.save_appearance(
+		_save_app_name_edit.text.strip_edges(),
+		get_appearance_data(),
+		_save_app_overwrite_check.button_pressed
+	)
+	if res.get("ok", false):
+		_set_status("Saved appearance '%s.txt'." % str(res["name"]))
+	else:
+		_set_status("Appearance save failed: " + str(res.get("error", "unknown error")))
+
+
+func _on_load_appearance_pressed() -> void:
+	_refresh_appearance_list()
+	_load_app_dialog.popup_centered()
+
+
+func _refresh_appearance_list() -> void:
+	_load_app_list.clear()
+	for entry in CharacterAppearanceStore.list_appearances():
+		var custom_tag := "Custom: %s" % str(entry.get("custom_portrait_path", "")).get_file() if bool(entry.get("custom_portrait", false)) else ("F:%s A:%s" % [str(entry.get("face_code", "")), str(entry.get("appearance_code", ""))])
+		_load_app_list.add_item("%s  [%s]" % [str(entry.get("name", "Unnamed")), custom_tag])
+		_load_app_list.set_item_metadata(_load_app_list.item_count - 1, entry)
+
+
+func _on_load_appearance_confirmed() -> void:
+	var sel := _load_app_list.get_selected_items()
+	if sel.is_empty():
+		return
+	var data: Variant = _load_app_list.get_item_metadata(sel[0])
+	if not (data is Dictionary):
+		return
+	var warn := _apply_appearance_dict(data)
+	_sync_ui_and_render()
+	if warn.is_empty():
+		_set_status("Loaded appearance '%s'." % str(data.get("name", "")))
+	else:
+		_set_status("Loaded appearance (fallback): " + warn)
+
+
+func _on_delete_appearance_pressed() -> void:
+	var sel := _load_app_list.get_selected_items()
+	if sel.is_empty():
+		return
+	var data: Variant = _load_app_list.get_item_metadata(sel[0])
+	if not (data is Dictionary):
+		return
+	if CharacterAppearanceStore.delete_appearance(str(data.get("_file_path", ""))) == OK:
+		_refresh_appearance_list()
+		_set_status("Deleted appearance file.")
+
+
+func _apply_appearance_dict(data: Dictionary) -> String:
+	var f_code := str(data.get("face_code", ""))
+	var a_code := str(data.get("appearance_code", ""))
+	if not f_code.is_empty():
+		_face = PortraitCatalog.decode_face(f_code, _face)
+	if not a_code.is_empty():
+		_appearance = PortraitCatalog.decode_appearance(a_code, _appearance)
+	var use_custom := bool(data.get("custom_portrait", false))
+	var c_path := str(data.get("custom_portrait_path", ""))
+	return _apply_custom_or_fallback(use_custom, c_path)
+
+
+# -----------------------------------------------------------------------------
+# METADATA SAVE / LOAD (JSON)
+# -----------------------------------------------------------------------------
+
+func get_character_metadata() -> Dictionary:
+	var app := get_appearance_data()
+	return {
+		"name": _current_character_name if not _current_character_name.is_empty() else "Unnamed",
+		"age_years": _age_years,
+		"balance_cents": _balance_cents,
+		"biological_sex": _biological_sex,
+		"modern_era_enabled": _modern_era_enabled,
+		"post_op_transition": _post_op_transition,
+		"fertility_index": get_effective_fertility(),
+		"has_character": _has_character,
+		"godseye_enabled": get_godseye_enabled(),
+		"superman_enabled": _superman_enabled if _has_character else false,
+		"face_code": app["face_code"],
+		"appearance_code": app["appearance_code"],
+		"appearance": app,
+	}
+
+
+static func _format_cents(cents: int) -> String:
+	var neg := cents < 0
+	var abs_c := absi(cents)
+	var dollars := abs_c / 100
+	var rem := abs_c % 100
+	return "%s$%d.%02d" % ["-" if neg else "", dollars, rem]
+
+
+static func _parse_dollars_to_cents(raw: String) -> Dictionary:
+	var s := raw.strip_edges().replace(" ", "").replace("$", "")
+	if s.is_empty():
+		return { "ok": true, "cents": 0 }
+	var neg := false
+	if s.begins_with("-"):
+		neg = true
+		s = s.substr(1)
+	elif s.begins_with("+"):
+		s = s.substr(1)
+	if s.is_empty():
+		return { "ok": false, "error": "Enter a number (e.g. $120.50)" }
+
+	var has_dot := s.contains(".")
+	var has_comma := s.contains(",")
+	if has_dot and has_comma:
+		return { "ok": false, "error": "Use only dot or comma as decimal separator" }
+	var norm := s.replace(",", ".")
+	var parts := norm.split(".")
+	if parts.size() > 2:
+		return { "ok": false, "error": "Too many decimal separators" }
+
+	var whole_str := parts[0]
+	var frac_str := parts[1] if parts.size() == 2 else ""
+	if (not whole_str.is_empty() and not whole_str.is_valid_int()) or (not frac_str.is_empty() and not frac_str.is_valid_int()):
+		return { "ok": false, "error": "Digits only (max 2 decimal places)" }
+	if frac_str.length() > 2:
+		return { "ok": false, "error": "Maximum 2 decimal places (cents)" }
+
+	var whole := int(whole_str) if not whole_str.is_empty() else 0
+	var frac := 0
+	if frac_str.length() == 1:
+		frac = int(frac_str) * 10
+	elif frac_str.length() == 2:
+		frac = int(frac_str)
+	if whole > 90000000000000000:
+		return { "ok": false, "error": "Amount exceeds 64-bit cent limit" }
+	var total := whole * 100 + frac
+	if neg:
+		total = -total
+	return { "ok": true, "cents": total }
+
+
+func _commit_balance_input() -> void:
+	if _meta_balance_edit == null or _syncing_ui:
+		return
+	var parsed := _parse_dollars_to_cents(_meta_balance_edit.text)
+	if parsed.get("ok", false):
+		_balance_cents = int(parsed["cents"])
+	_syncing_ui = true
+	_meta_balance_edit.text = _format_cents(_balance_cents)
+	_syncing_ui = false
+	if _meta_balance_hint:
+		_meta_balance_hint.text = "Stored: %s (%d cents)" % [_format_cents(_balance_cents), _balance_cents]
+		_meta_balance_hint.add_theme_color_override("font_color", Color(0.55, 0.65, 0.75, 1.0))
+	_update_recap_only()
+
+
+func _on_save_metadata_pressed() -> void:
+	if _current_character_name.is_empty():
+		_save_meta_name_edit.text = "Char_%s" % PortraitCatalog.encode_face(_face).substr(0, 6)
+	else:
+		_save_meta_name_edit.text = _current_character_name
+	_save_meta_overwrite_check.button_pressed = false
+	_save_meta_dialog.popup_centered()
+	_save_meta_name_edit.grab_focus()
+	_save_meta_name_edit.select_all()
+
+
+func _on_save_metadata_confirmed() -> void:
+	var meta := get_character_metadata()
+	meta["name"] = _save_meta_name_edit.text.strip_edges()
+	var res := CharacterPresetStore.save_preset(meta, _save_meta_overwrite_check.button_pressed)
 	if res.get("ok", false):
 		_current_character_name = str(res["name"])
-		_update_biology_ui()
-		_set_status("Saved '%s' to user://characters/." % _current_character_name)
+		_sync_ui_and_render()
+		_set_status("Saved metadata '%s' to user://characters/." % _current_character_name)
 	else:
-		_set_status("Save failed: " + str(res.get("error", "unknown error")))
+		_set_status("Metadata save failed: " + str(res.get("error", "unknown error")))
 
 
-func _on_load_character_pressed() -> void:
+func _on_load_metadata_pressed() -> void:
 	_refresh_load_list()
-	_load_dialog.popup_centered()
+	_load_meta_dialog.popup_centered()
 
 
 func _refresh_load_list() -> void:
-	_load_list.clear()
+	_load_meta_list.clear()
 	var presets := CharacterPresetStore.list_presets()
 	for p in presets:
 		var pname := str(p.get("name", "Unnamed"))
@@ -537,52 +1147,75 @@ func _refresh_load_list() -> void:
 		var fert := 0.0 if post_op else float(p.get("fertility_index", 0.85))
 		var post_tag := " | Post-Op" if post_op else ""
 		var fert_tag := "Sterile" if fert <= 0.0 else ("Fert %.2f" % fert)
-		_load_list.add_item("%s  [%s%s | %s | F:%s A:%s]" % [
-			pname, sex, post_tag, fert_tag,
-			str(p.get("face_code", "")), str(p.get("appearance_code", ""))
-		])
-		_load_list.set_item_metadata(_load_list.item_count - 1, p)
+		var f_code := str(p.get("face_code", ""))
+		var a_code := str(p.get("appearance_code", ""))
+		if p.has("appearance") and p["appearance"] is Dictionary:
+			var app: Dictionary = p["appearance"]
+			if bool(app.get("custom_portrait", false)):
+				_load_meta_list.add_item("%s  [%s%s | %s | Custom]" % [pname, sex, post_tag, fert_tag])
+				_load_meta_list.set_item_metadata(_load_meta_list.item_count - 1, p)
+				continue
+			f_code = str(app.get("face_code", f_code))
+			a_code = str(app.get("appearance_code", a_code))
+		_load_meta_list.add_item("%s  [%s%s | %s | F:%s A:%s]" % [pname, sex, post_tag, fert_tag, f_code, a_code])
+		_load_meta_list.set_item_metadata(_load_meta_list.item_count - 1, p)
 
 
-func _on_load_confirmed() -> void:
-	var sel := _load_list.get_selected_items()
+func _on_load_metadata_confirmed() -> void:
+	var sel := _load_meta_list.get_selected_items()
 	if sel.is_empty():
 		return
-	var p: Variant = _load_list.get_item_metadata(sel[0])
+	var p: Variant = _load_meta_list.get_item_metadata(sel[0])
 	if not (p is Dictionary):
 		return
-	apply_preset_dict(p)
-	_set_status("Loaded character '%s'." % _current_character_name)
+	var warn := apply_preset_dict(p)
+	if warn.is_empty():
+		_set_status("Loaded character '%s'." % _current_character_name)
+	else:
+		_set_status("Loaded '%s' (portrait fallback: %s)" % [_current_character_name, warn])
 
 
-func _on_delete_preset_pressed() -> void:
-	var sel := _load_list.get_selected_items()
+func _on_delete_metadata_pressed() -> void:
+	var sel := _load_meta_list.get_selected_items()
 	if sel.is_empty():
 		return
-	var p: Variant = _load_list.get_item_metadata(sel[0])
+	var p: Variant = _load_meta_list.get_item_metadata(sel[0])
 	if not (p is Dictionary):
 		return
-	var fpath := str(p.get("_file_path", ""))
-	if CharacterPresetStore.delete_preset(fpath) == OK:
+	if CharacterPresetStore.delete_preset(str(p.get("_file_path", ""))) == OK:
 		_refresh_load_list()
 		_set_status("Deleted saved character.")
 
 
-func apply_preset_dict(p: Dictionary) -> void:
+func apply_preset_dict(p: Dictionary) -> String:
 	_current_character_name = str(p.get("name", ""))
+	_age_years = clampi(int(p.get("age_years", 25)), 0, 150)
+	_balance_cents = int(p.get("balance_cents", 0))
 	var sex_raw := str(p.get("biological_sex", "male")).to_lower()
 	_biological_sex = "female" if sex_raw == "female" else "male"
 	_post_op_transition = bool(p.get("post_op_transition", false))
-	_modern_era_enabled = bool(p.get("modern_era", _post_op_transition))
+	_modern_era_enabled = bool(p.get("modern_era_enabled", p.get("modern_era", _post_op_transition)))
 	if _post_op_transition:
 		_modern_era_enabled = true
 		_fertility_index = 0.0
 	else:
 		_fertility_index = clampf(float(p.get("fertility_index", 0.85)), 0.0, 1.0)
 		_non_post_op_fertility = _fertility_index
-	_face = PortraitCatalog.decode_face(str(p.get("face_code", "")), _face)
-	_appearance = PortraitCatalog.decode_appearance(str(p.get("appearance_code", "")), _appearance)
+	if p.has("superman_enabled"):
+		_superman_enabled = bool(p.get("superman_enabled", false))
+
+	var warn := ""
+	if p.has("appearance") and p["appearance"] is Dictionary:
+		warn = _apply_appearance_dict(p["appearance"])
+	else:
+		_face = PortraitCatalog.decode_face(str(p.get("face_code", "")), _face)
+		_appearance = PortraitCatalog.decode_appearance(str(p.get("appearance_code", "")), _appearance)
+		_custom_portrait_enabled = false
+		_custom_portrait_path = ""
+		_custom_portrait_texture = null
+
 	_sync_ui_and_render()
+	return warn
 
 
 func _apply_sex_presentation_cues() -> void:
@@ -598,16 +1231,24 @@ func get_effective_fertility() -> float:
 
 func _update_biology_ui() -> void:
 	_syncing_ui = true
+	if _meta_name_edit and _meta_name_edit.text != _current_character_name:
+		_meta_name_edit.text = _current_character_name
+	if _meta_age_spin:
+		_meta_age_spin.value = _age_years
+	if _meta_balance_edit:
+		_meta_balance_edit.text = _format_cents(_balance_cents)
+	if _meta_balance_hint:
+		_meta_balance_hint.text = "Stored: %s (%d cents)" % [_format_cents(_balance_cents), _balance_cents]
 	_bio_sex_opt.select(1 if _biological_sex == "female" else 0)
 	_modern_era_check.button_pressed = _modern_era_enabled
-	_post_op_check.disabled = not _modern_era_enabled
+	_post_op_check.disabled = (not _has_character) or (not _modern_era_enabled)
 	_post_op_check.button_pressed = _post_op_transition
 
 	var eff_fert := get_effective_fertility()
-	_fertility_slider.editable = not _post_op_transition
+	_fertility_slider.editable = _has_character and (not _post_op_transition)
 	_fertility_slider.value = eff_fert
 	if _post_op_transition:
-		_fertility_val_label.text = "0.00 (Sterile - Post-Op)"
+		_fertility_val_label.text = "0.00 (Sterile)"
 		_fertility_val_label.add_theme_color_override("font_color", Color(0.95, 0.58, 0.45, 1.0))
 	elif eff_fert <= 0.0:
 		_fertility_val_label.text = "0.00 (Sterile)"
@@ -625,21 +1266,29 @@ func _update_biology_ui() -> void:
 		var kind := "Post-Op Male" if _post_op_transition else "Biological Male"
 		_rule_hint_label.text = "Randomizer [%s]: Beard allowed (clean-shaven also rolls). Manual dropdowns stay unrestricted." % kind
 
-	if recap_label:
-		var sex_short := "F" if _biological_sex == "female" else "M"
-		var post_short := "Yes" if _post_op_transition else "No"
-		var fert_short := "0.00 (Sterile)" if eff_fert <= 0.0 else ("%.2f" % eff_fert)
-		var era_short := "Modern" if _modern_era_enabled else "Pre-Mod"
-		var lines: PackedStringArray = [
-			"Bio-Sex: %s" % sex_short,
-			"Fert: %s" % fert_short,
-			"Post-Op: %s" % post_short,
-			"Era: %s" % era_short,
-		]
-		if not _current_character_name.is_empty():
-			lines.insert(0, "Name: %s" % _current_character_name)
-		recap_label.text = "\n".join(lines)
+	_update_recap_only()
 	_syncing_ui = false
+
+
+func _update_recap_only() -> void:
+	if not recap_label:
+		return
+	var eff_fert := get_effective_fertility()
+	var sex_short := "F" if _biological_sex == "female" else "M"
+	var post_short := "Yes" if _post_op_transition else "No"
+	var fert_short := "0.00" if eff_fert <= 0.0 else ("%.2f" % eff_fert)
+	var era_short := "Modern" if _modern_era_enabled else "Pre-Mod"
+	var lines: PackedStringArray = [
+		"Age: %d" % _age_years,
+		_format_cents(_balance_cents),
+		"Bio-Sex: %s" % sex_short,
+		"Fert: %s" % fert_short,
+		"Post-Op: %s" % post_short,
+		"Era: %s" % era_short,
+	]
+	if not _current_character_name.is_empty():
+		lines.insert(0, _current_character_name)
+	recap_label.text = "\n".join(lines)
 
 
 func _sync_ui_and_render() -> void:
@@ -665,8 +1314,14 @@ func _sync_ui_and_render() -> void:
 	appearance_code_edit.text = PortraitCatalog.encode_appearance(_appearance)
 	_syncing_ui = false
 
-	main_portrait.set_portrait(_face, _appearance)
-	mini_portrait.set_portrait(_face, _appearance)
+	_update_freeze_state()
+
+	if is_custom_portrait_active():
+		main_portrait.set_custom_texture(_custom_portrait_texture)
+		mini_portrait.set_custom_texture(_custom_portrait_texture)
+	else:
+		main_portrait.set_portrait(_face, _appearance)
+		mini_portrait.set_portrait(_face, _appearance)
 
 
 func _set_status(msg: String) -> void:

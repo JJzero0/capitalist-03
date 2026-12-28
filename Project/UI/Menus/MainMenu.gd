@@ -2,10 +2,9 @@ extends Control
 
 ## MainMenu.gd
 ## Main Menu for Capitalist:
-## - New Game Session modal with Planet Config selection and real-time validated Starting Date input
-## - Direct access to the Planet Editor
+## - Tabbed in-game Starting Menu window (YOU tab + World & Date tab; add new tabs anytime)
+## - Direct access to the Planet Editor & standalone Character Editor
 ## - Load Game session support
-## - Clean dark sci-fi aesthetic
 
 @onready var new_game_btn: Button = %NewGameButton
 @onready var campaign_tutorial_btn: Button = %CampaignTutorialButton
@@ -14,8 +13,12 @@ extends Control
 @onready var load_game_btn: Button = %LoadGameButton
 @onready var exit_btn: Button = %ExitButton
 
-# New Game Session Settings Modal
+# Tabbed Starting Menu Overlay (in-game Control, not OS Window)
 @onready var settings_modal: PanelContainer = %NewGameSettingsModal
+@onready var settings_tabs: TabContainer = %SettingsTabs
+@onready var you_character_editor: Control = %YOU
+@onready var mode_summary_label: Label = %ModeSummaryLabel
+
 @onready var planet_config_option: OptionButton = %PlanetConfigOption
 @onready var config_details_label: Label = %ConfigDetailsLabel
 @onready var starting_date_input: LineEdit = %StartingDateInput
@@ -31,9 +34,12 @@ var current_date_result: Dictionary = {}
 
 func _ready() -> void:
 	settings_modal.hide()
+	if you_character_editor and you_character_editor.has_method("set_embedded_mode"):
+		you_character_editor.set_embedded_mode(true)
 	_connect_signals()
 	_populate_planet_configs()
 	_validate_current_date()
+	_update_mode_summary()
 
 
 func _connect_signals() -> void:
@@ -44,6 +50,11 @@ func _connect_signals() -> void:
 	load_game_btn.pressed.connect(_on_load_game_pressed)
 	exit_btn.pressed.connect(func(): get_tree().quit())
 
+	if you_character_editor and you_character_editor.has_signal("mode_state_changed"):
+		you_character_editor.mode_state_changed.connect(func(_has_char: bool, _godseye: bool):
+			_update_mode_summary()
+		)
+
 	planet_config_option.item_selected.connect(_on_planet_config_selected)
 	starting_date_input.text_changed.connect(_on_starting_date_changed)
 	starting_date_input.text_submitted.connect(func(_t: String):
@@ -53,6 +64,27 @@ func _connect_signals() -> void:
 
 	start_game_btn.pressed.connect(_on_start_game_pressed)
 	cancel_settings_btn.pressed.connect(func(): settings_modal.hide())
+
+
+func _update_mode_summary() -> void:
+	if mode_summary_label == null or you_character_editor == null:
+		return
+	var has_char := true
+	var godseye := false
+	if you_character_editor.has_method("get_has_character"):
+		has_char = bool(you_character_editor.get_has_character())
+	if you_character_editor.has_method("get_godseye_enabled"):
+		godseye = bool(you_character_editor.get_godseye_enabled())
+
+	if not has_char:
+		mode_summary_label.text = "Mode: Observer (GODSEYE — no character, sees true figures)"
+		mode_summary_label.add_theme_color_override("font_color", Color(0.98, 0.85, 0.45, 1.0))
+	elif godseye:
+		mode_summary_label.text = "Mode: In-World Character + GODSEYE"
+		mode_summary_label.add_theme_color_override("font_color", Color(0.95, 0.88, 0.58, 1.0))
+	else:
+		mode_summary_label.text = "Mode: Ordinary In-World Character"
+		mode_summary_label.add_theme_color_override("font_color", Color(0.68, 0.86, 0.72, 1.0))
 
 
 func _populate_planet_configs() -> void:
@@ -123,9 +155,10 @@ func _update_start_button_state() -> void:
 
 func _on_new_game_pressed() -> void:
 	_populate_planet_configs()
-	# Set default starting date: Year 00025 HE (30/01/00025)
 	starting_date_input.text = "30/01/00025"
 	_validate_current_date()
+	_update_mode_summary()
+	settings_tabs.current_tab = 0
 	settings_modal.show()
 
 
@@ -138,7 +171,6 @@ func _on_character_editor_pressed() -> void:
 
 
 func _on_load_game_pressed() -> void:
-	# Load existing saves
 	var load_scene := preload("res://UI/Menus/loadables_list.tscn")
 	if load_scene:
 		var dlg = load_scene.instantiate()
@@ -152,6 +184,7 @@ func _on_start_game_pressed() -> void:
 	var session_cfg = get_node_or_null("/root/SessionConfig")
 	if session_cfg != null:
 		session_cfg.set_session_parameters(current_selected_config, current_date_result)
+		if you_character_editor and you_character_editor.has_method("get_character_metadata"):
+			session_cfg.set_player_character_state(you_character_editor.get_character_metadata())
 
-	# Transition to the desk simulation scene!
 	get_tree().change_scene_to_file("res://UI/background.tscn")

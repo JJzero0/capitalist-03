@@ -199,3 +199,29 @@ Added: 2026-12-24
   4. **Route 4 ("Rational" route):** Replace the extreme `1:10` presets with actual economic cost
      (`$/km` ship vs rail/truck + port transfer + value of time). Separate **Cargo** (`$/ton`) from
      **Passengers** (`$/hour`, e.g., ocean liners pre-planes, aircraft once invented).
+
+
+
+Deferred / Standing Design Note: 4-Tier Difficulty (Starting Social & Wealth Tier)
+Added: 2026-12-28
+
+- Four selectable difficulty tiers based on starting background/wealth rather than
+  artificial AI cheats or arbitrary stat buffs (fits the grounded in-world character model):
+  1. **Billionaire Heir** (easiest) — massive inherited capital, existing assets/holdings,
+     high initial credit/connections, forgiving early runway.
+  2. **Born a Millionaire** — comfortable starting wealth/family backing and early capital
+     to invest without immediate survival pressure.
+  3. **Ordinary Citizen** (standard/default) — modest baseline resources, typical job or
+     small holding, real risk/reward balance.
+  4. **Poor** (hardest) — minimal starting cash/inventory, little or no land/credit access,
+     tight survival margin from day one.
+- Era scaling note: translate the four tier names/resources relative to the campaign era
+  (e.g., Neolithic `00025 HE` camp status, stored grain, tools, and lots vs. modern cash,
+  real estate, and equity). Exact starting balances and entitlements remain TBD.
+- Keep separate from the toggleable `GODSEYE` / `Superman` sandbox flags.
+- **`GODSEYE` as a play mode (updated 2026-12-28):** in addition to revealing omniscient
+  ground-truth data (see `2026-12-11` note above), `GODSEYE` can be chosen as a detached
+  mode where the player has **no personal balance, inventory, or body** of their own and
+  can freely **take over / possess any NPC's life** (switch active character directly).
+  - Distinct from the 4 difficulty tiers (playing a fixed starting wealth/life) and from
+    `Superman` mode (playing an immortal, unbounded in-world character).

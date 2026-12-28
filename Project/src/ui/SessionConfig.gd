@@ -12,7 +12,7 @@ const MONTH_NAMES: Array[String] = [
 ]
 
 # Default Planet Locations
-const DEFAULT_EARTH_FOLDER := "<PLANET_DATA_DIR>/Earth/"
+const DEFAULT_EARTH_FOLDER := "C:/Users/User/Desktop/CAPITALIST/Earth/"
 const DEFAULT_A2_FOLDER := "res://assets/0.6 atm"
 
 # Current Session Parameters
@@ -36,6 +36,13 @@ var starting_year: int = 25
 
 # Pending save file to load on scene transition
 var pending_load_save_path: String = ""
+
+# Active Player Character & Play Mode (configured in Starting Menu -> YOU tab)
+var session_configured: bool = false
+var has_character: bool = true
+var godseye_enabled: bool = false
+var superman_enabled: bool = false
+var player_character: Dictionary = {}
 
 
 func _ready() -> void:
@@ -339,8 +346,47 @@ func get_current_session_config() -> Dictionary:
 		"starting_date_str": starting_date_str,
 		"starting_day": starting_day,
 		"starting_month": starting_month,
-		"starting_year": starting_year
+		"starting_year": starting_year,
+		"session_configured": session_configured,
+		"has_character": has_character,
+		"godseye_enabled": godseye_enabled,
+		"superman_enabled": superman_enabled,
+		"player_character": player_character.duplicate(true)
 	}
+
+
+# -----------------------------------------------------------------------------
+# PLAYER CHARACTER & GODSEYE / OBSERVER MODE STATE
+# -----------------------------------------------------------------------------
+
+func set_player_character_state(meta: Dictionary) -> void:
+	session_configured = true
+	has_character = bool(meta.get("has_character", true))
+	godseye_enabled = true if not has_character else bool(meta.get("godseye_enabled", false))
+	superman_enabled = bool(meta.get("superman_enabled", false)) if has_character else false
+	player_character = meta.duplicate(true)
+	player_character["has_character"] = has_character
+	player_character["godseye_enabled"] = godseye_enabled
+	player_character["superman_enabled"] = superman_enabled
+
+
+func get_player_character_state() -> Dictionary:
+	return player_character.duplicate(true)
+
+
+func is_observer_mode() -> bool:
+	return session_configured and not has_character
+
+
+func has_godseye() -> bool:
+	return (not has_character) or godseye_enabled
+
+
+func descend_as_character(meta: Dictionary, keep_godseye: bool) -> void:
+	var updated := meta.duplicate(true)
+	updated["has_character"] = true
+	updated["godseye_enabled"] = keep_godseye
+	set_player_character_state(updated)
 
 
 func set_pending_load(path: String) -> void:
@@ -399,5 +445,8 @@ func sync_from_save_file(path: String) -> bool:
 		var folder_str := bump_str.get_base_dir()
 		if not folder_str.is_empty():
 			planet_folder = folder_str
+
+	if parsed.has("player_character") and parsed["player_character"] is Dictionary:
+		set_player_character_state(parsed["player_character"])
 
 	return true
