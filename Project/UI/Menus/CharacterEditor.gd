@@ -301,7 +301,7 @@ func _build_feature_controls() -> void:
 
 	var note := Label.new()
 	note.text = "Clothes / shoulders layer reserved for future update (appends to Appearance Code cleanly)."
-	note.add_theme_color_override("font_color", Color(0.50, 0.56, 0.65, 1.0))
+	note.add_theme_color_override("font_color", Color(0.90, 0.86, 0.78, 1.0))
 	note.add_theme_font_size_override("font_size", 11)
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	controls_vbox.add_child(note)
@@ -392,7 +392,7 @@ func _build_metadata_controls() -> void:
 
 	_meta_balance_hint = Label.new()
 	_meta_balance_hint.text = "Stored: %s (%d cents)" % [_format_cents(_balance_cents), _balance_cents]
-	_meta_balance_hint.add_theme_color_override("font_color", Color(0.55, 0.65, 0.75, 1.0))
+	_meta_balance_hint.add_theme_color_override("font_color", Color(0.92, 0.88, 0.80, 1.0))
 	_meta_balance_hint.add_theme_font_size_override("font_size", 10)
 	metadata_vbox.add_child(_meta_balance_hint)
 
@@ -488,7 +488,7 @@ func _build_metadata_controls() -> void:
 	fert_row.add_child(_fertility_val_label)
 
 	_rule_hint_label = Label.new()
-	_rule_hint_label.add_theme_color_override("font_color", Color(0.58, 0.66, 0.76, 1.0))
+	_rule_hint_label.add_theme_color_override("font_color", Color(0.92, 0.88, 0.80, 1.0))
 	_rule_hint_label.add_theme_font_size_override("font_size", 11)
 	_rule_hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	metadata_vbox.add_child(_rule_hint_label)
@@ -614,7 +614,7 @@ func _add_section_header(parent: VBoxContainer, title: String) -> void:
 	var lbl := Label.new()
 	lbl.text = title
 	lbl.add_theme_font_size_override("font_size", 13)
-	lbl.add_theme_color_override("font_color", Color(0.68, 0.80, 0.96, 1.0))
+	lbl.add_theme_color_override("font_color", Color(0.98, 0.95, 0.88, 1.0))
 	parent.add_child(lbl)
 
 
@@ -1105,7 +1105,7 @@ func _commit_balance_input() -> void:
 	_syncing_ui = false
 	if _meta_balance_hint:
 		_meta_balance_hint.text = "Stored: %s (%d cents)" % [_format_cents(_balance_cents), _balance_cents]
-		_meta_balance_hint.add_theme_color_override("font_color", Color(0.55, 0.65, 0.75, 1.0))
+		_meta_balance_hint.add_theme_color_override("font_color", Color(0.92, 0.88, 0.80, 1.0))
 	_update_recap_only()
 
 

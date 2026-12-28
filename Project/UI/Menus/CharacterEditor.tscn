@@ -8,16 +8,16 @@ content_margin_left = 12.0
 content_margin_top = 10.0
 content_margin_right = 12.0
 content_margin_bottom = 10.0
-bg_color = Color(0.0862745, 0.105882, 0.141176, 1)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(0.184314, 0.223529, 0.290196, 1)
-corner_radius_top_left = 8
-corner_radius_top_right = 8
-corner_radius_bottom_right = 8
-corner_radius_bottom_left = 8
+bg_color = Color(0.5128452, 0.45253986, 0.37200227, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.30409876, 0.20481926, 0.1435858, 1)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
 
 [node name="CharacterEditor" type="Control"]
 layout_mode = 3
@@ -36,7 +36,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-color = Color(0.0509804, 0.0666667, 0.0901961, 1)
+color = Color(0.20690954, 0.30937365, 0.28560528, 1)
 
 [node name="RootMargin" type="MarginContainer" parent="."]
 unique_name_in_owner = true
@@ -117,7 +117,7 @@ theme_override_constants/separation = 6
 
 [node name="MetadataTitleLabel" type="Label" parent="RootMargin/MainVBox/HeaderBar/MetadataHeaderRow"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.75, 0.86, 0.98, 1)
+theme_override_colors/font_color = Color(0.96, 0.94, 0.9, 1)
 theme_override_font_sizes/font_size = 13
 text = "CHARACTER METADATA:"
 vertical_alignment = 1
@@ -185,7 +185,7 @@ alignment = 0
 
 [node name="MiniLabel" type="Label" parent="RootMargin/MainVBox/ContentHBox/LeftPanel/LeftScroll/LeftVBox/PreviewRow/SidePreviewVBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.6, 0.68, 0.78, 1)
+theme_override_colors/font_color = Color(0.92, 0.89, 0.84, 1)
 theme_override_font_sizes/font_size = 11
 text = "HUD Scale"
 horizontal_alignment = 1
@@ -201,7 +201,7 @@ svg_scale = 0.25
 
 [node name="FormatBadgeLabel" type="Label" parent="RootMargin/MainVBox/ContentHBox/LeftPanel/LeftScroll/LeftVBox/PreviewRow/SidePreviewVBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.48, 0.56, 0.66, 1)
+theme_override_colors/font_color = Color(0.88, 0.84, 0.78, 1)
 theme_override_font_sizes/font_size = 10
 text = "3.5 x 4.5"
 horizontal_alignment = 1
@@ -212,7 +212,7 @@ layout_mode = 2
 [node name="RecapLabel" type="Label" parent="RootMargin/MainVBox/ContentHBox/LeftPanel/LeftScroll/LeftVBox/PreviewRow/SidePreviewVBox"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.78, 0.85, 0.94, 1)
+theme_override_colors/font_color = Color(0.96, 0.94, 0.9, 1)
 theme_override_font_sizes/font_size = 11
 text = "Bio-Sex: M
 Fert: 0.85
@@ -225,7 +225,7 @@ layout_mode = 2
 
 [node name="FaceCodeHeader" type="Label" parent="RootMargin/MainVBox/ContentHBox/LeftPanel/LeftScroll/LeftVBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.75, 0.84, 0.96, 1)
+theme_override_colors/font_color = Color(0.96, 0.94, 0.9, 1)
 theme_override_font_sizes/font_size = 11
 text = "FACE CODE  (Head · Skin · Eyes · Brows · Nose · Mouth · Freckles)"
 
@@ -254,7 +254,7 @@ text = "Copy"
 
 [node name="AppearanceCodeHeader" type="Label" parent="RootMargin/MainVBox/ContentHBox/LeftPanel/LeftScroll/LeftVBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.75, 0.84, 0.96, 1)
+theme_override_colors/font_color = Color(0.96, 0.94, 0.9, 1)
 theme_override_font_sizes/font_size = 11
 text = "APPEARANCE CODE  (Hair · HairCol · Beard · Glasses · Ear · Bg)"
 
@@ -337,7 +337,7 @@ text = "Load Appearance..."
 [node name="StatusLabel" type="Label" parent="RootMargin/MainVBox/ContentHBox/LeftPanel/LeftScroll/LeftVBox"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.55, 0.82, 0.65, 1)
+theme_override_colors/font_color = Color(0.95, 0.93, 0.88, 1)
 theme_override_font_sizes/font_size = 11
 text = "Ready."
 autowrap_mode = 3

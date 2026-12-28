@@ -61,7 +61,7 @@ func _build_observer_controls() -> void:
 	hint.text = "No personal body.\nTrue figures visible."
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint.add_theme_font_size_override("font_size", 10)
-	hint.add_theme_color_override("font_color", Color(0.68, 0.76, 0.88, 0.9))
+	hint.add_theme_color_override("font_color", Color(0.92, 0.89, 0.82, 0.95))
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	observer_box.add_child(hint)
 
@@ -191,16 +191,16 @@ func _on_descend_pressed() -> void:
 
 	var overlay := PanelContainer.new()
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.06, 0.08, 0.11, 0.98)
-	sb.border_width_left = 1
-	sb.border_width_top = 1
-	sb.border_width_right = 1
-	sb.border_width_bottom = 1
-	sb.border_color = Color(0.32, 0.48, 0.68, 0.9)
-	sb.corner_radius_top_left = 8
-	sb.corner_radius_top_right = 8
-	sb.corner_radius_bottom_right = 8
-	sb.corner_radius_bottom_left = 8
+	sb.bg_color = Color(0.5128452, 0.45253986, 0.37200227, 0.99)
+	sb.border_width_left = 2
+	sb.border_width_top = 2
+	sb.border_width_right = 2
+	sb.border_width_bottom = 2
+	sb.border_color = Color(0.30409876, 0.20481926, 0.1435858, 1.0)
+	sb.corner_radius_top_left = 10
+	sb.corner_radius_top_right = 10
+	sb.corner_radius_bottom_right = 10
+	sb.corner_radius_bottom_left = 10
 	overlay.add_theme_stylebox_override("panel", sb)
 
 	overlay.set_anchors_preset(Control.PRESET_CENTER)

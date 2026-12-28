@@ -4,16 +4,16 @@
 [ext_resource type="PackedScene" path="res://UI/Components/Maps_scenes/Globe_scenes/Globe_3D_view.tscn" id="1_u77li"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_panel"]
-bg_color = Color(0.08, 0.1, 0.14, 0.88)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(0.25, 0.3, 0.42, 0.6)
-corner_radius_top_left = 6
-corner_radius_top_right = 6
-corner_radius_bottom_right = 6
-corner_radius_bottom_left = 6
+bg_color = Color(0.5128452, 0.45253986, 0.37200227, 0.94)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.30409876, 0.20481926, 0.1435858, 1)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
 
 [node name="Window" type="Window"]
 title = "GLOBE"
@@ -114,7 +114,7 @@ layout_mode = 2
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.82, 0.85, 0.92, 0.9)
+theme_override_colors/font_color = Color(0.96, 0.94, 0.9, 0.95)
 theme_override_font_sizes/font_size = 13
 text = "L2 Geodesic Grid: Frequency 110  |  242,000 Triangles  |  ~99.5 km Edge"
 
@@ -168,7 +168,7 @@ text = "Open 3D Region View"
 [node name="HintLabel" type="Label" parent="HUDOverlay/BottomPanel/Margin/VBox/ButtonsRow"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.65, 0.7, 0.8, 0.75)
+theme_override_colors/font_color = Color(0.92, 0.89, 0.82, 0.9)
 theme_override_font_sizes/font_size = 12
 text = "Click: Select/Route  |  Esc: Clear  |  Double-click: Activate/Open  |  Right-drag: Orbit  |  Middle-drag/Wheel: Zoom"
 horizontal_alignment = 2

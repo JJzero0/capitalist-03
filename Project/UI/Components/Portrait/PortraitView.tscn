@@ -3,16 +3,16 @@
 [ext_resource type="Script" path="res://UI/Components/Portrait/PortraitView.gd" id="1_script"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_frame"]
-bg_color = Color(0.105882, 0.12549, 0.160784, 1)
+bg_color = Color(0.30409876, 0.20481926, 0.1435858, 1)
 border_width_left = 2
 border_width_top = 2
 border_width_right = 2
 border_width_bottom = 2
-border_color = Color(0.282353, 0.341176, 0.439216, 1)
-corner_radius_top_left = 8
-corner_radius_top_right = 8
-corner_radius_bottom_right = 8
-corner_radius_bottom_left = 8
+border_color = Color(0.2159017, 0.21590173, 0.2159017, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
 
 [node name="PortraitView" type="AspectRatioContainer"]
 custom_minimum_size = Vector2(140, 180)

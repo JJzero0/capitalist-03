@@ -78,13 +78,13 @@ func _update_mode_summary() -> void:
 
 	if not has_char:
 		mode_summary_label.text = "Mode: Observer (GODSEYE — no character, sees true figures)"
-		mode_summary_label.add_theme_color_override("font_color", Color(0.98, 0.85, 0.45, 1.0))
+		mode_summary_label.add_theme_color_override("font_color", Color(1.0, 0.90, 0.55, 1.0))
 	elif godseye:
 		mode_summary_label.text = "Mode: In-World Character + GODSEYE"
-		mode_summary_label.add_theme_color_override("font_color", Color(0.95, 0.88, 0.58, 1.0))
+		mode_summary_label.add_theme_color_override("font_color", Color(1.0, 0.93, 0.68, 1.0))
 	else:
 		mode_summary_label.text = "Mode: Ordinary In-World Character"
-		mode_summary_label.add_theme_color_override("font_color", Color(0.68, 0.86, 0.72, 1.0))
+		mode_summary_label.add_theme_color_override("font_color", Color(0.96, 0.94, 0.88, 1.0))
 
 
 func _populate_planet_configs() -> void:
