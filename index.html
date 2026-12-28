@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Capitalist 03 — Architecture Mindmap (v0.0.5)</title>
+<title>Capitalist 03 — Architecture Mindmap (v0.0.6)</title>
 <style>
   :root {
     --bg: #0e1016;
@@ -223,7 +223,8 @@
     opacity: 1;
   }
   body.ver-diff .node.ver-v2,
-  body.ver-diff .node.ver-v3 {
+  body.ver-diff .node.ver-v3,
+  body.ver-diff .node.ver-v4 {
     filter: brightness(1.18) saturate(1.38) contrast(1.1);
     border-color: var(--accent) !important;
     border-width: 1.85px;
@@ -238,7 +239,8 @@
     filter: saturate(0.38) brightness(0.75);
   }
   body.ver-diff .edge-branch.ver-v2,
-  body.ver-diff .edge-branch.ver-v3 {
+  body.ver-diff .edge-branch.ver-v3,
+  body.ver-diff .edge-branch.ver-v4 {
     stroke-opacity: 1 !important;
     stroke-width: 2.6px !important;
     filter: saturate(1.45) brightness(1.22);
@@ -248,7 +250,8 @@
     filter: saturate(0.35);
   }
   body.ver-diff .edge-cross.ver-v2,
-  body.ver-diff .edge-cross.ver-v3 {
+  body.ver-diff .edge-cross.ver-v3,
+  body.ver-diff .edge-cross.ver-v4 {
     stroke-opacity: 0.96 !important;
     stroke-width: 2.3px !important;
     filter: saturate(1.45) brightness(1.2);
@@ -726,7 +729,7 @@
 <!-- Floating Toolbar -->
 <div class="toolbar">
   <div class="toolbar-group">
-    <span class="brand"><span class="brand-dot"></span>Capitalist 03 Mindmap · v0.0.5</span>
+    <span class="brand"><span class="brand-dot"></span>Capitalist 03 Mindmap · v0.0.6</span>
     <span class="divider"></span>
     <button class="btn active" id="view-unified" data-view="unified">Unified Architecture</button>
     <button class="btn" id="view-sketch" data-view="sketch">Sketch Fix Compare</button>
@@ -736,7 +739,8 @@
     <button class="btn active" data-ver="diff">Version Diff</button>
     <button class="btn" data-ver="v1">v1 Only</button>
     <button class="btn" data-ver="v2">v2 New</button>
-    <button class="btn" data-ver="v3">v0.0.5 New</button>
+    <button class="btn" data-ver="v3">v0.0.5</button>
+    <button class="btn" data-ver="v4">v0.0.6 New</button>
     <button class="btn" data-ver="flat">Equal Contrast</button>
   </div>
 
@@ -798,7 +802,7 @@
     <span class="legend-item"><span class="legend-line dashed"></span>Flow / reference / promotes</span>
     <span class="divider" style="height:12px"></span>
     <span class="legend-item"><span class="legend-ver-swatch v1"></span>v1 Baseline (dim/muted)</span>
-    <span class="legend-item"><span class="legend-ver-swatch v2"></span>v2 / v0.0.5 New (brighter)</span>
+    <span class="legend-item"><span class="legend-ver-swatch v2"></span>v2–v0.0.6 New (brighter)</span>
   </div>
 </div>
 
@@ -1497,11 +1501,28 @@ struct EntityStore {
           },
           {
             id: "godseye",
-            title: "GODSEYE & Superman Mode",
+            title: "GODSEYE Observer & Superman Mode",
+            tag: "v0.0.6",
+            version: "v4",
+            status: "built",
+            accent: "#ec4899",
+            summary: "Real GODSEYE Observer mode in New Game (Character OFF forces GODSEYE ON & locked, no personal body/balance, sees true figures) plus live 'Снизойти на мир' descent with 'Keep GODSEYE' checkbox. NPC possession & Superman Mode remain roadmap items.",
+            bullets: [
+              "Character ON unlocks GODSEYE toggle (ordinary mortal vs omniscient in-world character).",
+              "High-contrast SVG checkboxes (green/gold ✓ vs muted-red ✕).",
+              "Deferred: full visibility-tier table badges, NPC life takeover/possession, Superman mode."
+            ],
+            source: "MainMenu.gd + CharacterEditor.gd + CharacterHudCard.gd + SessionConfig.gd + TODO_IDEAS.txt"
+          },
+          {
+            id: "difficulty_tiers",
+            title: "4-Tier Starting Difficulty",
+            tag: "v0.0.6",
+            version: "v4",
             status: "proposed",
             accent: "#ec4899",
-            summary: "Toggleable dev omniscience (GODSEYE) clearly badged vs. legal observable data, paired with optional sandbox godlike agency (Superman Mode).",
-            source: "Project/TODO_IDEAS.txt:96-133"
+            summary: "Four grounded starting wealth/social backgrounds (no AI cheats): Billionaire Heir, Born a Millionaire, Ordinary Citizen, and Poor — scaled relative to the campaign era and separate from GODSEYE / Superman.",
+            source: "Project/TODO_IDEAS.txt:205-227"
           },
           {
             id: "ui_formatting",
@@ -1513,16 +1534,47 @@ struct EntityStore {
             source: "TableData.h + MoneyAndDateSystem.h"
           },
           {
-            id: "portrait_hud",
-            title: "In-Game Portrait HUD Card",
-            tag: "v0.0.5",
-            version: "v3",
+            id: "starting_menu_you",
+            title: "Tabbed Starting Menu (YOU Tab)",
+            tag: "v0.0.6",
+            version: "v4",
             status: "built",
             accent: "#10b981",
-            summary: "Persistent 160×278 character portrait HUD card mounted upper-left in Session_main.tscn with user://characters/ preset cycling.",
+            summary: "Browser-style TabContainer in-game overlay (1500×880, centered, not an OS Window) embedding the redesigned 3-column CharacterEditor.tscn in tab 'YOU' alongside 'World & Date' (extensible anytime).",
             bullets: [
-              "Reuses PortraitView.tscn (140×180), displays name, M/F · Fert/Sterile/Post-Op & < n/m > switcher.",
-              "Open design step: wire active character identity/cash/location & stamp onto claimed 10m City lots."
+              "Col 1 (416px): Portrait preview, HUD scale, live recap, codes, Save/Load Appearance (.txt).",
+              "Col 2: Procedural FACE & APPEARANCE dropdowns (frozen when custom image active).",
+              "Col 3 (390px): Character Metadata (Name, Age, exact integer balance_cents, Biology & Era)."
+            ],
+            source: "Project/UI/Menus/MainMenu.tscn/.gd + CharacterEditor.tscn/.gd + VERSION_0.0.6_PROJECT_ARCHIVE.md"
+          },
+          {
+            id: "custom_appearance_meta",
+            title: "Appearance (.txt) vs Metadata (.json)",
+            tag: "v0.0.6",
+            version: "v4",
+            status: "built",
+            accent: "#10b981",
+            summary: "Separates human-editable plain-text Appearance files (custom_portrait, custom_portrait_path, face_code, appearance_code) from JSON Character Metadata (name, age_years, balance_cents, biology, mode flags, nested appearance).",
+            bullets: [
+              "'Load Custom:' loads PNG/JPG/WebP, fills 3.5×4.5 frame, freezes codes; 'X' clears cleanly back to procedural editor.",
+              "Exact integer-cent parser accepts optional $, dot/comma decimals, rejects >2 fractional digits.",
+              "Backward-compatible with legacy flat JSON presets under user://characters/."
+            ],
+            source: "CharacterAppearanceStore.gd + PortraitView.gd + CharacterPresetStore.gd + SessionConfig.gd"
+          },
+          {
+            id: "portrait_hud",
+            title: "In-Game Portrait HUD Card",
+            tag: "v0.0.6",
+            version: "v4",
+            status: "built",
+            accent: "#10b981",
+            summary: "Upper-left HUD card supporting both Active Character (custom image or SVG, Name, Age · M/F · Fert, $Balance, GODSEYE badge) and Observer mode ('Снизойти на мир' + 'Keep GODSEYE' descent overlay).",
+            bullets: [
+              "Reuses PortraitView.tscn (140×180) and embeds CharacterEditor.tscn (1500×840) when descending.",
+              "Falls back to preset < n/m > browser when Session_main.tscn is launched directly.",
+              "Next step: wire active player_character into Simulation entities & 10m City lots."
             ],
             source: "Project/UI/Components/Portrait/CharacterHudCard.gd/.tscn"
           },
@@ -1798,6 +1850,11 @@ struct EntityStore {
       const vp = document.createElement("span");
       vp.className = "ver-pill v3";
       vp.textContent = "v0.0.5";
+      el.appendChild(vp);
+    } else if (nodeVer === "v4" && currentView === "unified") {
+      const vp = document.createElement("span");
+      vp.className = "ver-pill v3";
+      vp.textContent = "v0.0.6";
       el.appendChild(vp);
     } else if (node.tag) {
       const tag = document.createElement("span");
@@ -2163,6 +2220,7 @@ struct EntityStore {
         if (versionMode === "v1") verOk = nVer === "v1";
         else if (versionMode === "v2") verOk = nVer === "v2";
         else if (versionMode === "v3") verOk = nVer === "v3";
+        else if (versionMode === "v4") verOk = nVer === "v4";
       }
       el.classList.toggle("dimmed", !(statusOk && verOk));
     });
