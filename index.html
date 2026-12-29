@@ -725,6 +725,113 @@
     padding: 1px 5px;
     border-radius: 4px;
   }
+  /* Horizontal Human Timeline Bar (bottom-right canvas) */
+  .timeline-strip {
+    position: absolute;
+    transform: translate(0, 0);
+    border-radius: 14px;
+    border: 1.5px solid rgba(245, 158, 11, 0.55);
+    background: linear-gradient(180deg, rgba(245, 158, 11, 0.14) 0%, rgba(18, 22, 33, 0.94) 100%);
+    box-shadow: 0 0 28px rgba(245, 158, 11, 0.18), var(--shadow);
+    padding: 16px 26px 22px 26px;
+    box-sizing: border-box;
+  }
+  .timeline-strip-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 18px;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #fbbf24;
+  }
+  .timeline-strip-sub {
+    font-size: 10px;
+    font-weight: 500;
+    letter-spacing: 0.02em;
+    text-transform: none;
+    color: #94a3b8;
+  }
+  .timeline-axis-wrap {
+    position: relative;
+    height: 92px;
+    margin: 0 18px;
+  }
+  .timeline-track {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 38px;
+    height: 3px;
+    border-radius: 999px;
+    background: linear-gradient(90deg, rgba(148, 163, 184, 0.55) 0%, #f59e0b 12%, #f59e0b 78%, rgba(251, 191, 36, 0.65) 100%);
+  }
+  .timeline-pre-zone {
+    position: absolute;
+    left: 0;
+    top: 36px;
+    height: 7px;
+    border-radius: 999px;
+    background: repeating-linear-gradient(90deg, rgba(148,163,184,0.35) 0 6px, transparent 6px 10px);
+  }
+  .timeline-stop {
+    position: absolute;
+    top: 39.5px;
+    transform: translate(-50%, -50%);
+    cursor: pointer;
+    z-index: 2;
+  }
+  .timeline-dot {
+    width: 15px;
+    height: 15px;
+    border-radius: 50%;
+    background: #141824;
+    border: 3px solid #f59e0b;
+    box-shadow: 0 0 12px rgba(245, 158, 11, 0.55);
+    transition: transform 0.14s ease, background 0.14s ease;
+    margin: 0 auto;
+  }
+  .timeline-stop:hover .timeline-dot,
+  .timeline-stop.active .timeline-dot,
+  .timeline-stop.pinned .timeline-dot {
+    transform: scale(1.32);
+    background: #fbbf24;
+  }
+  .timeline-stop.dimmed {
+    opacity: 0.2;
+  }
+  .timeline-year {
+    position: absolute;
+    bottom: 18px;
+    left: 50%;
+    transform: translateX(-50%);
+    white-space: nowrap;
+    font-size: 11px;
+    font-weight: 700;
+    color: #fde68a;
+  }
+  .timeline-caption {
+    position: absolute;
+    top: 18px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 148px;
+    text-align: center;
+    font-size: 11px;
+    line-height: 1.25;
+    color: #e2e8f0;
+  }
+  .timeline-caption small {
+    display: block;
+    font-size: 9.5px;
+    color: #94a3b8;
+    margin-top: 2px;
+  }
+  body.ver-diff .timeline-strip.dimmed {
+    opacity: 0.2;
+  }
 </style>
 </head>
 <body class="ver-diff">
@@ -1589,86 +1696,107 @@ struct EntityStore {
             accent: "#ec4899",
             summary: "Initial state → daily time/scheduler → player balance account & assets sheet → basic trading (buy/sell a couple of goods) → save/reload snapshot.",
             source: "XMind Mindmap (ROADMAP)"
-          },
-          {
-            id: "timeline_seed",
-            title: "Human Timeline (Pre-HE → 09000 HE)",
-            tag: "v5",
-            version: "v5",
-            status: "mindmap",
-            accent: "#f59e0b",
-            summary: "Living personal history branch mapped onto Capitalist 03's Holocene calendar (00001 HE = 10,000 BCE, 12025 HE = 2025 CE). Kept compact so you can hold the whole arc in your head and grow it bit by bit.",
-            bullets: [
-              "Pre-HE (< 00001 HE): ~100% hunting/gathering, stone tools, rare pre-farming camps/villages.",
-              "00001–00100 HE: First farming settlements (< 5% of humanity) — your 00025 HE campaign start sits here.",
-              "~04000 HE: ~15–20% settled · ~06500 HE: ~60% majority tipping point · ~09000 HE: ~90%+ settled."
-            ],
-            source: "Ohalo II / Ain Mallaha / Jericho (PPNA) / TimeMaps · Calendar.h Hunix Epoch",
-            children: [
-              {
-                id: "tl_pre_he",
-                title: "Pre-HE (< 00001 HE) · Hunter-Gatherers & Stone Tools",
-                tag: "v5",
-                version: "v5",
-                status: "mindmap",
-                accent: "#f59e0b",
-                summary: "Before 10,000 BCE: nearly 100% hunting, fishing & foraging with stone tools, fire, hides & bone. Settlements were rare exceptions before agriculture.",
-                bullets: [
-                  "~23k–21k BCE (Ohalo II, Sea of Galilee): earliest well-preserved semi-sedentary brushwood camp + wild cereal gathering (no farming).",
-                  "~12.5k–9.5k BCE (Natufian Levant — Ain Mallaha / Eynan): first permanent year-round circular stone-hut villages (+ early dog burial), still foraging before farming."
-                ],
-                source: "Ohalo II & Natufian archaeology (Upper Paleolithic / Epipaleolithic)"
-              },
-              {
-                id: "tl_00001_he",
-                title: "00001–00100 HE (~10k BCE) · First Settlements & Farming Spark",
-                tag: "v5",
-                version: "v5",
-                status: "mindmap",
-                accent: "#f59e0b",
-                summary: "The spark (< 5% of humanity settled). Jericho / Tell es-Sultan & PPNA Levant transition from foraging to domesticated wheat/barley, plastered storage pits, and communal stone walls/tower.",
-                bullets: [
-                  "Campaign start 00025 HE (~9975 BCE) sits right here on Earth triangle #33769.",
-                  "Rest of the world is still overwhelmingly nomadic hunter-gatherers."
-                ],
-                source: "PPNA Jericho (Tell es-Sultan) · Calendar.h Hunix Epoch"
-              },
-              {
-                id: "tl_04000_he",
-                title: "~04000 HE (~6,000 BCE) · Expansion (~15–20% Settled)",
-                tag: "v5",
-                version: "v5",
-                status: "mindmap",
-                accent: "#f59e0b",
-                summary: "Farming villages spread outward from the Fertile Crescent, China (Yangtze/Yellow River), and Anatolia into Europe & North Africa — still a minority globally (~15–20%).",
-                source: "Neolithic demographic expansion estimates"
-              },
-              {
-                id: "tl_06500_he",
-                title: "~06500 HE (~3,500 BCE) · Majority Settled (~60%)",
-                tag: "v5",
-                version: "v5",
-                status: "mindmap",
-                accent: "#f59e0b",
-                summary: "The real global tipping point: >50–60% of humans finally live in settled farming/pastoral societies, concentrated in river valleys as the first true cities & writing emerge.",
-                source: "Macro-historical demographic estimates (TimeMaps)"
-              },
-              {
-                id: "tl_09000_he",
-                title: "~09000 HE (~1,000 BCE) · Consolidated (~90%+ Settled)",
-                tag: "v5",
-                version: "v5",
-                status: "mindmap",
-                accent: "#f59e0b",
-                summary: "Over 90% of humanity lives in agricultural or pastoral societies. Hunter-gatherers remain mainly in marginal forests, deserts, arctic zones & remote islands.",
-                source: "Bronze / Iron Age global demographic estimates"
-              }
-            ]
           }
         ]
       }
     ]
   };
+
+  // Horizontal Human Timeline rendered beneath the bottom-right branches
+  const TIMELINE_MILESTONES = [
+    {
+      id: "tl_pre_he",
+      pos: 0.04,
+      yearLabel: "Pre-HE",
+      caption: "Hunter-Gatherers",
+      sub: "stone tools · Ohalo II · Natufians",
+      title: "Pre-HE (< 00001 HE) · Hunter-Gatherers & Stone Tools",
+      tag: "v5",
+      version: "v5",
+      status: "mindmap",
+      accent: "#f59e0b",
+      summary: "Before 10,000 BCE: nearly 100% hunting, fishing & foraging with stone tools, fire, hides & bone. Settlements were rare exceptions before agriculture.",
+      bullets: [
+        "~23k–21k BCE (Ohalo II, Sea of Galilee): earliest well-preserved semi-sedentary brushwood camp + wild cereal gathering (no farming).",
+        "~12.5k–9.5k BCE (Natufian Levant — Ain Mallaha / Eynan): first permanent year-round circular stone-hut villages (+ early dog burial), still foraging before farming."
+      ],
+      source: "Ohalo II & Natufian archaeology (Upper Paleolithic / Epipaleolithic)"
+    },
+    {
+      id: "tl_00001_he",
+      pos: 0.16,
+      yearLabel: "00001 HE",
+      caption: "First Settlements",
+      sub: "10k BCE · <5% · 00025 HE start",
+      title: "00001–00100 HE (~10k BCE) · First Settlements & Farming Spark",
+      tag: "v5",
+      version: "v5",
+      status: "mindmap",
+      accent: "#f59e0b",
+      summary: "The spark (< 5% of humanity settled). Jericho / Tell es-Sultan & PPNA Levant transition from foraging to domesticated wheat/barley, plastered storage pits, and communal stone walls/tower.",
+      bullets: [
+        "Campaign start 00025 HE (~9975 BCE) sits right here on Earth triangle #33769.",
+        "Rest of the world is still overwhelmingly nomadic hunter-gatherers."
+      ],
+      source: "PPNA Jericho (Tell es-Sultan) · Calendar.h Hunix Epoch"
+    },
+    {
+      id: "tl_04000_he",
+      pos: 0.43,
+      yearLabel: "~04000 HE",
+      caption: "Farming Spreads",
+      sub: "6,000 BCE · ~15–20% settled",
+      title: "~04000 HE (~6,000 BCE) · Expansion (~15–20% Settled)",
+      tag: "v5",
+      version: "v5",
+      status: "mindmap",
+      accent: "#f59e0b",
+      summary: "Farming villages spread outward from the Fertile Crescent, China (Yangtze/Yellow River), and Anatolia into Europe & North Africa — still a minority globally (~15–20%).",
+      source: "Neolithic demographic expansion estimates"
+    },
+    {
+      id: "tl_06500_he",
+      pos: 0.60,
+      yearLabel: "~06500 HE",
+      caption: "Majority Settled",
+      sub: "3,500 BCE · ~60% · 1st cities",
+      title: "~06500 HE (~3,500 BCE) · Majority Settled (~60%)",
+      tag: "v5",
+      version: "v5",
+      status: "mindmap",
+      accent: "#f59e0b",
+      summary: "The real global tipping point: >50–60% of humans finally live in settled farming/pastoral societies, concentrated in river valleys as the first true cities & writing emerge.",
+      source: "Macro-historical demographic estimates (TimeMaps)"
+    },
+    {
+      id: "tl_09000_he",
+      pos: 0.77,
+      yearLabel: "~09000 HE",
+      caption: "Consolidated",
+      sub: "1,000 BCE · ~90%+ settled",
+      title: "~09000 HE (~1,000 BCE) · Consolidated (~90%+ Settled)",
+      tag: "v5",
+      version: "v5",
+      status: "mindmap",
+      accent: "#f59e0b",
+      summary: "Over 90% of humanity lives in agricultural or pastoral societies. Hunter-gatherers remain mainly in marginal forests, deserts, arctic zones & remote islands.",
+      source: "Bronze / Iron Age global demographic estimates"
+    },
+    {
+      id: "tl_12025_he",
+      pos: 0.96,
+      yearLabel: "12025 HE",
+      caption: "Present Day",
+      sub: "2025 CE · default start",
+      title: "12025 HE (2025 CE) · Modern Global Economy",
+      tag: "v5",
+      version: "v5",
+      status: "mindmap",
+      accent: "#f59e0b",
+      summary: "Default starting date in Capitalist 03's World & Date tab (01/01/12025 HE = Jan 1, 2025 CE). Reference anchor for the right edge of the Holocene timeline.",
+      source: "SessionConfig.gd · Calendar.h"
+    }
+  ];
 
   // Cross-links (dashed semantic relationships)
   const UNIFIED_CROSS_LINKS = [
@@ -2117,6 +2245,94 @@ struct EntityStore {
         el.style.top = `${p.y}px`;
       }
     });
+
+    // Horizontal Human Timeline bar anchored beneath the bottom-right branches
+    if (currentView === "unified") {
+      let maxRightY = -Infinity;
+      let maxRightX = -Infinity;
+      let minRightX = Infinity;
+      nodePos.forEach(p => {
+        if (p.side === 1) {
+          maxRightY = Math.max(maxRightY, p.y + p.h / 2);
+          maxRightX = Math.max(maxRightX, p.x + p.w / 2);
+          minRightX = Math.min(minRightX, p.x - p.w / 2);
+        }
+      });
+      const stripX = isFinite(minRightX) ? minRightX : 180;
+      const stripW = Math.max(1080, isFinite(maxRightX) ? (maxRightX - stripX + 180) : 1120);
+      const stripY = (isFinite(maxRightY) ? maxRightY : 260) + 96;
+      const stripH = 152;
+
+      const strip = document.createElement("div");
+      strip.className = "timeline-strip";
+      strip.style.left = `${stripX}px`;
+      strip.style.top = `${stripY}px`;
+      strip.style.width = `${stripW}px`;
+      strip.dataset.version = "v5";
+
+      const hdr = document.createElement("div");
+      hdr.className = "timeline-strip-header";
+      hdr.innerHTML = '<span>Human Timeline · Holocene Era (HE)</span><span class="timeline-strip-sub">Hover or click any milestone · 00001 HE = 10,000 BCE · 12025 HE = 2025 CE</span>';
+      strip.appendChild(hdr);
+
+      const axis = document.createElement("div");
+      axis.className = "timeline-axis-wrap";
+      const preZone = document.createElement("div");
+      preZone.className = "timeline-pre-zone";
+      preZone.style.width = "16%";
+      axis.appendChild(preZone);
+      const track = document.createElement("div");
+      track.className = "timeline-track";
+      axis.appendChild(track);
+
+      TIMELINE_MILESTONES.forEach(ms => {
+        nodeMap.set(ms.id, ms);
+        const stop = document.createElement("div");
+        stop.className = "timeline-stop ver-v5";
+        stop.dataset.id = ms.id;
+        stop.style.left = `${ms.pos * 100}%`;
+        stop.innerHTML = `<div class="timeline-year">${ms.yearLabel}</div><div class="timeline-dot"></div><div class="timeline-caption">${ms.caption}<small>${ms.sub}</small></div>`;
+        stop.addEventListener("mouseenter", () => {
+          stop.classList.add("active");
+          if (!pinnedId) showPopover(ms, stop);
+        });
+        stop.addEventListener("mouseleave", () => {
+          stop.classList.remove("active");
+          if (!pinnedId) hidePopover();
+        });
+        stop.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          if (pinnedId && nodeElements.has(pinnedId)) {
+            nodeElements.get(pinnedId).classList.remove("pinned");
+          }
+          if (pinnedId === ms.id) {
+            pinnedId = null;
+            hidePopover();
+          } else {
+            pinnedId = ms.id;
+            stop.classList.add("pinned");
+            showPopover(ms, stop);
+          }
+        });
+        axis.appendChild(stop);
+        nodeElements.set(ms.id, stop);
+      });
+
+      strip.appendChild(axis);
+      nodesLayer.appendChild(strip);
+
+      // Register strip bounding box so Fit frames the horizontal timeline too
+      nodePos.set("__timeline_strip_bounds__", {
+        x: stripX + stripW / 2,
+        y: stripY + stripH / 2,
+        w: stripW,
+        h: stripH,
+        side: 0,
+        level: 99,
+        parentId: null,
+        accent: "#f59e0b"
+      });
+    }
 
     // Banners for Sketch Comparison mode
     if (currentView === "sketch") {
