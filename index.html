@@ -853,6 +853,84 @@
   .timeline-strip.dimmed {
     opacity: 0.2;
   }
+  .timeline-controls {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    margin-left: 14px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    text-transform: none;
+    color: #e2e8f0;
+  }
+  .timeline-ctrl-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+    user-select: none;
+  }
+  .timeline-ctrl-check input {
+    accent-color: #f59e0b;
+    width: 14px;
+    height: 14px;
+    cursor: pointer;
+    margin: 0;
+  }
+  .timeline-range-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    color: #cbd5e1;
+  }
+  .timeline-year-input {
+    width: 68px;
+    background: #141926;
+    color: #fde68a;
+    border: 1px solid #475569;
+    border-radius: 5px;
+    padding: 2px 5px;
+    font-size: 11px;
+    font-weight: 600;
+    outline: none;
+  }
+  .timeline-year-input:focus {
+    border-color: #f59e0b;
+  }
+  .timeline-scale-tick {
+    position: absolute;
+    top: 34px;
+    width: 1px;
+    height: 10px;
+    background: rgba(148, 163, 184, 0.35);
+    transform: translateX(-50%);
+    pointer-events: none;
+  }
+  .timeline-scale-tick-label {
+    position: absolute;
+    top: 46px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 9px;
+    color: rgba(148, 163, 184, 0.65);
+    white-space: nowrap;
+  }
+  .timeline-empty {
+    position: absolute;
+    left: 50%;
+    top: 48px;
+    transform: translateX(-50%);
+    font-size: 12px;
+    color: #94a3b8;
+    white-space: nowrap;
+  }
+  .timeline-stop.stagger-down .timeline-caption {
+    top: 56px;
+  }
+  .timeline-stop.stagger-down .timeline-year {
+    bottom: 36px;
+  }
 </style>
 </head>
 <body>
@@ -1725,6 +1803,7 @@ struct EntityStore {
   const TIMELINE_MILESTONES = [
     {
       id: "tl_pre_he",
+      yearHE: 0,
       pos: 0.04,
       yearLabel: "Pre-HE",
       caption: "Hunter-Gatherers",
@@ -1743,6 +1822,7 @@ struct EntityStore {
     },
     {
       id: "tl_00001_he",
+      yearHE: 1,
       pos: 0.16,
       yearLabel: "00001 HE",
       caption: "First Settlements",
@@ -1761,6 +1841,7 @@ struct EntityStore {
     },
     {
       id: "tl_04000_he",
+      yearHE: 4000,
       pos: 0.43,
       yearLabel: "~04000 HE",
       caption: "Farming Spreads",
@@ -1775,6 +1856,7 @@ struct EntityStore {
     },
     {
       id: "tl_06500_he",
+      yearHE: 6500,
       pos: 0.60,
       yearLabel: "~06500 HE",
       caption: "Majority Settled",
@@ -1789,6 +1871,7 @@ struct EntityStore {
     },
     {
       id: "tl_09000_he",
+      yearHE: 9000,
       pos: 0.77,
       yearLabel: "~09000 HE",
       caption: "Consolidated",
@@ -1803,6 +1886,7 @@ struct EntityStore {
     },
     {
       id: "tl_12025_he",
+      yearHE: 12025,
       pos: 0.96,
       yearLabel: "12025 HE",
       caption: "Present Day",
@@ -2012,6 +2096,9 @@ struct EntityStore {
   let versionMode = "latest"; // latest | v1 | v2 | v3 | v4 | v5
   let showCrossLinks = true;
   let collapsed = new Set();
+  let timelinePrettyMode = true;
+  let timelineStartYear = 0;      // 0 = Pre-HE
+  let timelineEndYear = 13000;    // default span 0..13000 HE
 
   const VERSION_META = {
     v1: { label: "v0.0.1", date: "2026-12-24", note: "Initial unified synthesis (EntityStore, Pops, 6-step tick, Sketch Compare)" },
@@ -2278,7 +2365,7 @@ struct EntityStore {
       const stripX = isFinite(minRightX) ? minRightX : 180;
       const stripW = Math.max(1080, isFinite(maxRightX) ? (maxRightX - stripX + 180) : 1120);
       const stripY = (isFinite(maxRightY) ? maxRightY : 260) + 96;
-      const stripH = 152;
+      const stripH = timelinePrettyMode ? 156 : 196;
 
       const strip = document.createElement("div");
       strip.className = "timeline-strip";
@@ -2289,51 +2376,199 @@ struct EntityStore {
 
       const hdr = document.createElement("div");
       hdr.className = "timeline-strip-header";
-      hdr.innerHTML = '<span>Human Timeline · Holocene Era (HE)</span><span class="timeline-strip-sub">Hover or click any milestone · 00001 HE = 10,000 BCE · 12025 HE = 2025 CE</span>';
+      const hdrLeft = document.createElement("div");
+      hdrLeft.style.display = "inline-flex";
+      hdrLeft.style.alignItems = "center";
+      hdrLeft.style.flexWrap = "wrap";
+      hdrLeft.style.gap = "6px";
+      const titleSpan = document.createElement("span");
+      titleSpan.textContent = "Human Timeline · Holocene Era (HE)";
+      hdrLeft.appendChild(titleSpan);
+
+      const ctrls = document.createElement("div");
+      ctrls.className = "timeline-controls";
+      ["mousedown", "pointerdown", "click", "wheel"].forEach(evName => {
+        ctrls.addEventListener(evName, e => e.stopPropagation());
+      });
+
+      const prettyLbl = document.createElement("label");
+      prettyLbl.className = "timeline-ctrl-check";
+      prettyLbl.title = "ON: evenly spaced readable sequence. OFF: true proportional HE timescale.";
+      const prettyChk = document.createElement("input");
+      prettyChk.type = "checkbox";
+      prettyChk.checked = timelinePrettyMode;
+      prettyChk.addEventListener("change", () => {
+        timelinePrettyMode = prettyChk.checked;
+        render(false);
+      });
+      prettyLbl.appendChild(prettyChk);
+      prettyLbl.appendChild(document.createTextNode("Pretty Mode"));
+      ctrls.appendChild(prettyLbl);
+
+      const rangeWrap = document.createElement("span");
+      rangeWrap.className = "timeline-range-wrap";
+      rangeWrap.innerHTML = '<span>From:</span>';
+      const startInp = document.createElement("input");
+      startInp.type = "number";
+      startInp.className = "timeline-year-input";
+      startInp.min = "0";
+      startInp.max = "13000";
+      startInp.step = "100";
+      startInp.value = String(timelineStartYear);
+      startInp.title = "Start year in HE (0 = Pre-HE)";
+      const endInp = document.createElement("input");
+      endInp.type = "number";
+      endInp.className = "timeline-year-input";
+      endInp.min = "0";
+      endInp.max = "13000";
+      endInp.step = "100";
+      endInp.value = String(timelineEndYear);
+      endInp.title = "End year in HE (up to 13000)";
+
+      const applyYearInputs = () => {
+        let s = parseInt(startInp.value, 10);
+        let e = parseInt(endInp.value, 10);
+        if (isNaN(s)) s = 0;
+        if (isNaN(e)) e = 13000;
+        s = Math.max(0, Math.min(13000, s));
+        e = Math.max(0, Math.min(13000, e));
+        if (s > e) { const tmp = s; s = e; e = tmp; }
+        timelineStartYear = s;
+        timelineEndYear = e;
+        render(false);
+      };
+      startInp.addEventListener("change", applyYearInputs);
+      endInp.addEventListener("change", applyYearInputs);
+      startInp.addEventListener("keydown", ev => { if (ev.key === "Enter") applyYearInputs(); });
+      endInp.addEventListener("keydown", ev => { if (ev.key === "Enter") applyYearInputs(); });
+
+      rangeWrap.appendChild(startInp);
+      const toTxt = document.createElement("span");
+      toTxt.textContent = "to";
+      rangeWrap.appendChild(toTxt);
+      rangeWrap.appendChild(endInp);
+      const heTxt = document.createElement("span");
+      heTxt.textContent = "HE";
+      rangeWrap.appendChild(heTxt);
+      ctrls.appendChild(rangeWrap);
+
+      hdrLeft.appendChild(ctrls);
+      hdr.appendChild(hdrLeft);
+
+      const subSpan = document.createElement("span");
+      subSpan.className = "timeline-strip-sub";
+      subSpan.textContent = `${timelinePrettyMode ? "Pretty spacing" : "True scale"} · 0 = Pre-HE · 12025 HE = 2025 CE`;
+      hdr.appendChild(subSpan);
       strip.appendChild(hdr);
 
       const axis = document.createElement("div");
       axis.className = "timeline-axis-wrap";
-      const preZone = document.createElement("div");
-      preZone.className = "timeline-pre-zone";
-      preZone.style.width = "16%";
-      axis.appendChild(preZone);
+      if (!timelinePrettyMode) {
+        axis.style.height = "130px";
+      }
+
+      const visibleMilestones = TIMELINE_MILESTONES
+        .filter(ms => ms.yearHE >= timelineStartYear && ms.yearHE <= timelineEndYear)
+        .sort((a, b) => a.yearHE - b.yearHE);
+
+      const spanYears = Math.max(1, timelineEndYear - timelineStartYear);
+      const posForMilestone = (ms, idx, count) => {
+        if (timelinePrettyMode) {
+          if (count <= 1) return 0.5;
+          return 0.05 + (idx / (count - 1)) * 0.90;
+        }
+        return 0.02 + ((ms.yearHE - timelineStartYear) / spanYears) * 0.96;
+      };
+
+      const preZoneEnd = timelinePrettyMode
+        ? (visibleMilestones.some(m => m.yearHE === 0) && visibleMilestones.some(m => m.yearHE === 1) ? posForMilestone(visibleMilestones[1], 1, visibleMilestones.length) : 0)
+        : (timelineStartYear === 0 ? Math.min(0.98, 0.02 + (1 / spanYears) * 0.96) : 0);
+      if (preZoneEnd > 0.01) {
+        const preZone = document.createElement("div");
+        preZone.className = "timeline-pre-zone";
+        preZone.style.width = `${preZoneEnd * 100}%`;
+        axis.appendChild(preZone);
+      }
+
       const track = document.createElement("div");
       track.className = "timeline-track";
       axis.appendChild(track);
 
-      TIMELINE_MILESTONES.forEach(ms => {
-        nodeMap.set(ms.id, ms);
-        const stop = document.createElement("div");
-        stop.className = "timeline-stop ver-v5";
-        stop.dataset.id = ms.id;
-        stop.style.left = `${ms.pos * 100}%`;
-        stop.innerHTML = `<div class="timeline-year">${ms.yearLabel}</div><div class="timeline-dot"></div><div class="timeline-caption">${ms.caption}<small>${ms.sub}</small></div>`;
-        stop.addEventListener("mouseenter", () => {
-          stop.classList.add("active");
-          if (!pinnedId) showPopover(ms, stop);
-        });
-        stop.addEventListener("mouseleave", () => {
-          stop.classList.remove("active");
-          if (!pinnedId) hidePopover();
-        });
-        stop.addEventListener("click", (ev) => {
-          ev.stopPropagation();
-          if (pinnedId && nodeElements.has(pinnedId)) {
-            nodeElements.get(pinnedId).classList.remove("pinned");
-          }
-          if (pinnedId === ms.id) {
-            pinnedId = null;
-            hidePopover();
+      // Subtle year grid ticks in True Scale mode
+      if (!timelinePrettyMode) {
+        const roughStep = spanYears / 6;
+        const stepChoices = [100, 250, 500, 1000, 2000, 2500, 5000];
+        let tickStep = stepChoices.find(st => st >= roughStep) || 5000;
+        const firstTick = Math.ceil(timelineStartYear / tickStep) * tickStep;
+        for (let ty = firstTick; ty <= timelineEndYear; ty += tickStep) {
+          const tp = 0.02 + ((ty - timelineStartYear) / spanYears) * 0.96;
+          const tk = document.createElement("div");
+          tk.className = "timeline-scale-tick";
+          tk.style.left = `${tp * 100}%`;
+          const tl = document.createElement("div");
+          tl.className = "timeline-scale-tick-label";
+          tl.textContent = ty === 0 ? "0" : String(ty);
+          tk.appendChild(tl);
+          axis.appendChild(tk);
+        }
+      }
+
+      let anchor00001Pos = null;
+      if (visibleMilestones.length === 0) {
+        const empty = document.createElement("div");
+        empty.className = "timeline-empty";
+        empty.textContent = `No milestones between ${timelineStartYear} and ${timelineEndYear} HE.`;
+        axis.appendChild(empty);
+      } else {
+        let lastLabelX = -999;
+        let lastStagger = false;
+        const axisEstW = stripW - (26 + 18) * 2;
+        visibleMilestones.forEach((ms, idx) => {
+          const pct = posForMilestone(ms, idx, visibleMilestones.length);
+          const estX = pct * axisEstW;
+          if (ms.id === "tl_00001_he") anchor00001Pos = pct;
+
+          nodeMap.set(ms.id, ms);
+          const stop = document.createElement("div");
+          let staggerCls = "";
+          if (!timelinePrettyMode && (estX - lastLabelX) < 138 && !lastStagger) {
+            staggerCls = " stagger-down";
+            lastStagger = true;
           } else {
-            pinnedId = ms.id;
-            stop.classList.add("pinned");
-            showPopover(ms, stop);
+            lastStagger = false;
           }
+          lastLabelX = estX;
+
+          stop.className = "timeline-stop ver-v5" + staggerCls;
+          stop.dataset.id = ms.id;
+          stop.style.left = `${pct * 100}%`;
+          stop.innerHTML = `<div class="timeline-year">${ms.yearLabel}</div><div class="timeline-dot"></div><div class="timeline-caption">${ms.caption}<small>${ms.sub}</small></div>`;
+          stop.addEventListener("mouseenter", () => {
+            stop.classList.add("active");
+            if (!pinnedId) showPopover(ms, stop);
+          });
+          stop.addEventListener("mouseleave", () => {
+            stop.classList.remove("active");
+            if (!pinnedId) hidePopover();
+          });
+          stop.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            if (pinnedId && nodeElements.has(pinnedId)) {
+              nodeElements.get(pinnedId).classList.remove("pinned");
+            }
+            if (pinnedId === ms.id) {
+              pinnedId = null;
+              hidePopover();
+            } else {
+              pinnedId = ms.id;
+              stop.classList.add("pinned");
+              showPopover(ms, stop);
+            }
+          });
+          axis.appendChild(stop);
+          nodeElements.set(ms.id, stop);
         });
-        axis.appendChild(stop);
-        nodeElements.set(ms.id, stop);
-      });
+      }
 
       strip.appendChild(axis);
       nodesLayer.appendChild(strip);
@@ -2350,9 +2585,9 @@ struct EntityStore {
         accent: "#f59e0b"
       });
 
-      // Curved connector arrow from TIME & Delegation right edge down to 00001 HE
+      // Curved connector arrow from TIME & Delegation right edge down to 00001 HE (tracks Pretty/True Scale dynamically)
       const tdPos = nodePos.get("time_delegation");
-      if (tdPos) {
+      if (tdPos && anchor00001Pos !== null) {
         if (!svg.querySelector("#arrow-f59e0b")) {
           const am = document.createElementNS("http://www.w3.org/2000/svg", "marker");
           am.setAttribute("id", "arrow-f59e0b");
@@ -2372,7 +2607,7 @@ struct EntityStore {
         const ay1 = tdPos.y;
         const axisLeft = stripX + 26 + 18;
         const axisW = stripW - (26 + 18) * 2;
-        const ax2 = axisLeft + axisW * 0.16;
+        const ax2 = axisLeft + axisW * anchor00001Pos;
         const ay2 = stripY + 16 + 31 + 38 - 14;
         const bendX = Math.max(ax1 + 34, ax2 + 42);
         const conn = document.createElementNS("http://www.w3.org/2000/svg", "path");
