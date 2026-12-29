@@ -931,6 +931,18 @@
   .timeline-stop.stagger-down .timeline-year {
     bottom: 36px;
   }
+  .timeline-pop {
+    display: inline-block;
+    margin-top: 4px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    font-size: 9.5px;
+    font-weight: 700;
+    color: #a7f3d0;
+    background: rgba(16, 185, 129, 0.14);
+    border: 1px solid rgba(16, 185, 129, 0.42);
+    white-space: nowrap;
+  }
 </style>
 </head>
 <body>
@@ -1808,17 +1820,19 @@ struct EntityStore {
       yearLabel: "Pre-HE",
       caption: "Hunter-Gatherers",
       sub: "stone tools · Ohalo II · Natufians",
+      pop: "~1–4M",
       title: "Pre-HE (< 00001 HE) · Hunter-Gatherers & Stone Tools",
       tag: "v0.0.7",
       version: "v5",
       status: "mindmap",
       accent: "#f59e0b",
-      summary: "Before 10,000 BCE: nearly 100% hunting, fishing & foraging with stone tools, fire, hides & bone. Settlements were rare exceptions before agriculture.",
+      summary: "Before 10,000 BCE (Earth pop est. ~1–4M): nearly 100% hunting, fishing & foraging with stone tools, fire, hides & bone. Settlements were rare exceptions before agriculture.",
       bullets: [
+        "Earth population est.: low single-digit millions (~1–4M) during the late Ice Age.",
         "~23k–21k BCE (Ohalo II, Sea of Galilee): earliest well-preserved semi-sedentary brushwood camp + wild cereal gathering (no farming).",
         "~12.5k–9.5k BCE (Natufian Levant — Ain Mallaha / Eynan): first permanent year-round circular stone-hut villages (+ early dog burial), still foraging before farming."
       ],
-      source: "Ohalo II & Natufian archaeology (Upper Paleolithic / Epipaleolithic)"
+      source: "Ohalo II & Natufian archaeology · HYDE / historical pop estimates"
     },
     {
       id: "tl_00001_he",
@@ -1827,17 +1841,19 @@ struct EntityStore {
       yearLabel: "00001 HE",
       caption: "First Settlements",
       sub: "10k BCE · <5% · 00025 HE start",
+      pop: "~4M (1–10M)",
       title: "00001–00100 HE (~10k BCE) · First Settlements & Farming Spark",
       tag: "v0.0.7",
       version: "v5",
       status: "mindmap",
       accent: "#f59e0b",
-      summary: "The spark (< 5% of humanity settled). Jericho / Tell es-Sultan & PPNA Levant transition from foraging to domesticated wheat/barley, plastered storage pits, and communal stone walls/tower.",
+      summary: "The spark (< 5% of humanity settled; Earth pop ~4.4M, range 1–10M). Jericho / Tell es-Sultan & PPNA Levant transition from foraging to domesticated wheat/barley, plastered storage pits, and communal stone walls/tower.",
       bullets: [
+        "Earth population est.: ~4.4M (uncertainty range ~1–10M, HYDE).",
         "Campaign start 00025 HE (~9975 BCE) sits right here on Earth triangle #33769.",
         "Rest of the world is still overwhelmingly nomadic hunter-gatherers."
       ],
-      source: "PPNA Jericho (Tell es-Sultan) · Calendar.h Hunix Epoch"
+      source: "PPNA Jericho (Tell es-Sultan) · HYDE / Our World in Data"
     },
     {
       id: "tl_04000_he",
@@ -1846,13 +1862,17 @@ struct EntityStore {
       yearLabel: "~04000 HE",
       caption: "Farming Spreads",
       sub: "6,000 BCE · ~15–20% settled",
+      pop: "~5–20M",
       title: "~04000 HE (~6,000 BCE) · Expansion (~15–20% Settled)",
       tag: "v0.0.7",
       version: "v5",
       status: "mindmap",
       accent: "#f59e0b",
-      summary: "Farming villages spread outward from the Fertile Crescent, China (Yangtze/Yellow River), and Anatolia into Europe & North Africa — still a minority globally (~15–20%).",
-      source: "Neolithic demographic expansion estimates"
+      summary: "Farming villages spread outward from the Fertile Crescent, China (Yangtze/Yellow River), and Anatolia into Europe & North Africa — still a minority globally (~15–20%; Earth pop ~5–20M).",
+      bullets: [
+        "Earth population est.: ~5–20M (post-glacial Neolithic farming & pastoral growth)."
+      ],
+      source: "US Census Bureau / HYDE historical estimates"
     },
     {
       id: "tl_06500_he",
@@ -1861,13 +1881,17 @@ struct EntityStore {
       yearLabel: "~06500 HE",
       caption: "Majority Settled",
       sub: "3,500 BCE · ~60% · 1st cities",
+      pop: "~14–30M",
       title: "~06500 HE (~3,500 BCE) · Majority Settled (~60%)",
       tag: "v0.0.7",
       version: "v5",
       status: "mindmap",
       accent: "#f59e0b",
-      summary: "The real global tipping point: >50–60% of humans finally live in settled farming/pastoral societies, concentrated in river valleys as the first true cities & writing emerge.",
-      source: "Macro-historical demographic estimates (TimeMaps)"
+      summary: "The real global tipping point: >50–60% of humans finally live in settled farming/pastoral societies (Earth pop ~14–30M), concentrated in river valleys as the first true cities & writing emerge.",
+      bullets: [
+        "Earth population est.: ~14–30M (early urbanization in Mesopotamia, Egypt & Indus)."
+      ],
+      source: "US Census Bureau / TimeMaps"
     },
     {
       id: "tl_09000_he",
@@ -1876,13 +1900,17 @@ struct EntityStore {
       yearLabel: "~09000 HE",
       caption: "Consolidated",
       sub: "1,000 BCE · ~90%+ settled",
+      pop: "~50–120M",
       title: "~09000 HE (~1,000 BCE) · Consolidated (~90%+ Settled)",
       tag: "v0.0.7",
       version: "v5",
       status: "mindmap",
       accent: "#f59e0b",
-      summary: "Over 90% of humanity lives in agricultural or pastoral societies. Hunter-gatherers remain mainly in marginal forests, deserts, arctic zones & remote islands.",
-      source: "Bronze / Iron Age global demographic estimates"
+      summary: "Over 90% of humanity lives in agricultural or pastoral societies (Earth pop ~50–120M). Hunter-gatherers remain mainly in marginal forests, deserts, arctic zones & remote islands.",
+      bullets: [
+        "Earth population est.: ~50–120M (Bronze / early Iron Age expansion across Eurasia & Mediterranean)."
+      ],
+      source: "US Census Bureau / historical estimates"
     },
     {
       id: "tl_12025_he",
@@ -1891,13 +1919,17 @@ struct EntityStore {
       yearLabel: "12025 HE",
       caption: "Present Day",
       sub: "2025 CE · default start",
+      pop: "~8.2B",
       title: "12025 HE (2025 CE) · Modern Global Economy",
       tag: "v0.0.7",
       version: "v5",
       status: "mindmap",
       accent: "#f59e0b",
-      summary: "Default starting date in Capitalist 03's World & Date tab (01/01/12025 HE = Jan 1, 2025 CE). Reference anchor for the right edge of the Holocene timeline.",
-      source: "SessionConfig.gd · Calendar.h"
+      summary: "Default starting date in Capitalist 03's World & Date tab (01/01/12025 HE = Jan 1, 2025 CE; Earth pop ~8.2B). Reference anchor for the right edge of the Holocene timeline.",
+      bullets: [
+        "Earth population est.: ~8.2 billion (UN World Population Prospects 2025)."
+      ],
+      source: "UN WPP / World Bank · SessionConfig.gd · Calendar.h"
     }
   ];
 
@@ -2365,7 +2397,7 @@ struct EntityStore {
       const stripX = isFinite(minRightX) ? minRightX : 180;
       const stripW = Math.max(1080, isFinite(maxRightX) ? (maxRightX - stripX + 180) : 1120);
       const stripY = (isFinite(maxRightY) ? maxRightY : 260) + 96;
-      const stripH = timelinePrettyMode ? 156 : 196;
+      const stripH = timelinePrettyMode ? 178 : 220;
 
       const strip = document.createElement("div");
       strip.className = "timeline-strip";
@@ -2457,15 +2489,13 @@ struct EntityStore {
 
       const subSpan = document.createElement("span");
       subSpan.className = "timeline-strip-sub";
-      subSpan.textContent = `${timelinePrettyMode ? "Pretty spacing" : "True scale"} · 0 = Pre-HE · 12025 HE = 2025 CE`;
+      subSpan.textContent = `${timelinePrettyMode ? "Pretty spacing" : "True scale"} · Earth pop est. · 0 = Pre-HE · 12025 HE = 2025 CE`;
       hdr.appendChild(subSpan);
       strip.appendChild(hdr);
 
       const axis = document.createElement("div");
       axis.className = "timeline-axis-wrap";
-      if (!timelinePrettyMode) {
-        axis.style.height = "130px";
-      }
+      axis.style.height = timelinePrettyMode ? "114px" : "152px";
 
       const visibleMilestones = TIMELINE_MILESTONES
         .filter(ms => ms.yearHE >= timelineStartYear && ms.yearHE <= timelineEndYear)
@@ -2542,7 +2572,8 @@ struct EntityStore {
           stop.className = "timeline-stop ver-v5" + staggerCls;
           stop.dataset.id = ms.id;
           stop.style.left = `${pct * 100}%`;
-          stop.innerHTML = `<div class="timeline-year">${ms.yearLabel}</div><div class="timeline-dot"></div><div class="timeline-caption">${ms.caption}<small>${ms.sub}</small></div>`;
+          const popHtml = ms.pop ? `<span class="timeline-pop">Pop ${ms.pop}</span>` : "";
+          stop.innerHTML = `<div class="timeline-year">${ms.yearLabel}</div><div class="timeline-dot"></div><div class="timeline-caption">${ms.caption}<small>${ms.sub}</small>${popHtml}</div>`;
           stop.addEventListener("mouseenter", () => {
             stop.classList.add("active");
             if (!pinnedId) showPopover(ms, stop);
