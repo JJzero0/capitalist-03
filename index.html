@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Capitalist 03 — Architecture Mindmap (v0.0.7)</title>
+<title>Capitalist 03 — Architecture Mindmap (v0.0.7b)</title>
 <style>
   :root {
     --bg: #0e1016;
@@ -225,7 +225,8 @@
   body.ver-diff .node.ver-v2,
   body.ver-diff .node.ver-v3,
   body.ver-diff .node.ver-v4,
-  body.ver-diff .node.ver-v5 {
+  body.ver-diff .node.ver-v5,
+  body.ver-diff .node.ver-v6 {
     filter: brightness(1.18) saturate(1.38) contrast(1.1);
     border-color: var(--accent) !important;
     border-width: 1.85px;
@@ -242,7 +243,8 @@
   body.ver-diff .edge-branch.ver-v2,
   body.ver-diff .edge-branch.ver-v3,
   body.ver-diff .edge-branch.ver-v4,
-  body.ver-diff .edge-branch.ver-v5 {
+  body.ver-diff .edge-branch.ver-v5,
+  body.ver-diff .edge-branch.ver-v6 {
     stroke-opacity: 1 !important;
     stroke-width: 2.6px !important;
     filter: saturate(1.45) brightness(1.22);
@@ -254,7 +256,8 @@
   body.ver-diff .edge-cross.ver-v2,
   body.ver-diff .edge-cross.ver-v3,
   body.ver-diff .edge-cross.ver-v4,
-  body.ver-diff .edge-cross.ver-v5 {
+  body.ver-diff .edge-cross.ver-v5,
+  body.ver-diff .edge-cross.ver-v6 {
     stroke-opacity: 0.96 !important;
     stroke-width: 2.3px !important;
     filter: saturate(1.45) brightness(1.2);
@@ -950,7 +953,7 @@
 <!-- Floating Toolbar -->
 <div class="toolbar">
   <div class="toolbar-group">
-    <span class="brand"><span class="brand-dot"></span>Capitalist 03 Mindmap · v0.0.7</span>
+    <span class="brand"><span class="brand-dot"></span>Capitalist 03 Mindmap · v0.0.7b</span>
     <span class="divider"></span>
     <button class="btn active" id="view-unified" data-view="unified">Unified Architecture</button>
     <button class="btn" id="view-sketch" data-view="sketch">Sketch Fix Compare</button>
@@ -958,7 +961,8 @@
 
   <div class="toolbar-group" id="ver-group" title="Show all (Latest) or filter nodes added in a specific version">
     <select id="ver-select" aria-label="Version filter">
-      <option value="latest" selected>Latest (v0.0.7)</option>
+      <option value="latest" selected>Latest (v0.0.7b)</option>
+      <option value="v6">v0.0.7b — Climate, Pre-Bake &amp; Save v2</option>
       <option value="v5">v0.0.7 — Timeline</option>
       <option value="v4">v0.0.6 — YOU &amp; GODSEYE</option>
       <option value="v3">v0.0.5 — Terrain &amp; Rivers</option>
@@ -1629,6 +1633,51 @@ struct EntityStore {
                   "UI controls: Trees toggle & Density SpinBox (0.0–2.0)."
                 ],
                 source: "Project/src/City/CityTerrainView.gd"
+              },
+              {
+                id: "planet_climate_profile",
+                title: "100k-Yr Nested-Wave Climate",
+                tag: "v0.0.7b",
+                version: "v6",
+                status: "built",
+                accent: "#10b981",
+                summary: "Generic PlanetClimateProfile driven purely by heightmap + SpaceEngine .sc orbital/atmosphere parameters (zero Earth hardcoding) with seeded Milankovitch sawtooth & GPU RGBA8 overlay.",
+                bullets: [
+                  "Asymmetric ~100k-yr glacial sawtooth (slow freeze / fast deglaciation) + ~41k-yr obliquity + ~21k-yr hemispheric monsoon/precession wave + 4 millennial ripples.",
+                  "800-step lagged ice-sheet → sea-level LUT (2 kyr inertia) plus external_forcing_c hook for future anthropogenic CO2 / volcanic events.",
+                  "Seeded per-session noise (climate_seed) + 128×64 equirectangular GPU RGBA8 climate overlay in planet_surface.gdshader."
+                ],
+                source: "Project/src/globe/GlobeClimate.h + planet_surface.gdshader + PlanetRendererScript.cpp"
+              },
+              {
+                id: "planet_editor_100k",
+                title: "Planet Editor & 100k Strip",
+                tag: "v0.0.7b",
+                version: "v6",
+                status: "built",
+                accent: "#10b981",
+                summary: "Full Globe parity inside PlanetEditor.tscn alongside an interactive 100k-year sawtooth graph scrubber highlighting the green 15k-year GOLDEN WINDOW.",
+                bullets: [
+                  "Overlays (Elevation, Temperature, Precip, Moisture, Biomes), Ice-Age 0..100 kyr slider, Season & Axial Tilt sliders, Rivers & Geodesic Grid.",
+                  "ClimateCycleStrip.gd draws the full 100 kyr sawtooth ΔT curve, highlights the green interglacial golden window, and supports drag-scrubbing.",
+                  "Live climate_seed field + inline-SVG dice roll icon lets players preview alternate planetary paleoclimate histories."
+                ],
+                source: "Project/UI/Menus/PlanetEditor.tscn/.gd + ClimateCycleStrip.gd"
+              },
+              {
+                id: "session_prebake_cache",
+                title: "Session Pre-Bake & C++20 Parallel",
+                tag: "v0.0.7b",
+                version: "v6",
+                status: "built",
+                accent: "#10b981",
+                summary: "Pre-bakes planet L2 grid, .gnav graph, and GlobeClimateField at New Game / Load startup via a shared pure-C++ cache and zero-DLL C++20 thread pool.",
+                bullets: [
+                  "PlanetBakeCache.h (shared_planet_bake_cache()) eliminates redundant work when opening the Globe window; zero global Godot types (Jenova-safe).",
+                  "ParallelFor.h (std::thread, KERNEL32.dll only — zero VCOMP140.DLL) parallelizes nav, climate, erosion, and 1000×1000 City bakes.",
+                  "Indexed planet mesh, deduplicated wireframe, O(1) geodesic picking, double-click active region entry, and Jenova int32 ABI fix."
+                ],
+                source: "PlanetBakeCache.h + ParallelFor.h + PlanetRuntime.h/.cpp + session_main.cpp"
               }
             ]
           }
@@ -1799,6 +1848,21 @@ struct EntityStore {
             source: "Project/UI/Components/Portrait/CharacterHudCard.gd/.tscn"
           },
           {
+            id: "save_v2_climate_seed",
+            title: "Save v2 (Planetary) & Climate Seed",
+            tag: "v0.0.7b",
+            version: "v6",
+            status: "built",
+            accent: "#10b981",
+            summary: "Introduces in-game Save v2 ('v2 (Planetary)', schema v3) persisting climate_seed & orbital climate metadata, plus a New Game climate seed + dice icon and Load menu version flagging.",
+            bullets: [
+              "New Game World & Date tab: Climate Noise Seed field + inline-SVG dice icon generates a unique paleoclimate noise realization per session.",
+              "Persistence.h writes save_version: 3, game_save_version: 2, game_save_label: 'v2 (Planetary)', game_version: '0.0.7b', and climate_seed.",
+              "SessionConfig.inspect_save_file_header() + load_list_box.gd flag legacy v1 saves with amber OLD v1 badges while loading & auto-upgrading cleanly."
+            ],
+            source: "Persistence.h + SimulationTypes.h + SessionConfig.gd + load_list_box.gd + MainMenu.gd"
+          },
+          {
             id: "roadmap",
             title: "MVP Core Loop Roadmap",
             status: "mindmap",
@@ -1952,7 +2016,12 @@ struct EntityStore {
     { from: "river_system",       to: "city_tree_scatter",  label: "Riparian boost & channel exclusion", color: "#10b981", version: "v3" },
     { from: "eroded_terrain_10m", to: "terrain_water_shader", label: "Linear normals + erosion masks",  color: "#10b981", version: "v3" },
     { from: "globe_nav_graph",    to: "transport",          label: "Air / Water / Land route costs",     color: "#10b981", version: "v3" },
-    { from: "river_system",       to: "globe_nav_graph",    label: "Shared EdgePortals & .gnav v2",      color: "#10b981", version: "v3" }
+    { from: "river_system",       to: "globe_nav_graph",    label: "Shared EdgePortals & .gnav v2",      color: "#10b981", version: "v3" },
+    // v0.0.7b (v6) cross-links
+    { from: "planet_climate_profile", to: "river_system",           label: "Climate moisture & glacial sea level", color: "#10b981", version: "v6" },
+    { from: "planet_editor_100k",     to: "planet_climate_profile", label: "Live 100k scrubber & seed preview",    color: "#10b981", version: "v6" },
+    { from: "session_prebake_cache",  to: "globe_nav_graph",        label: "Session-start .gnav & climate cache",  color: "#10b981", version: "v6" },
+    { from: "save_v2_climate_seed",   to: "planet_climate_profile", label: "Persists climate_seed & orbital cfg",  color: "#10b981", version: "v6" }
   ];
 
   // =========================================================================
@@ -2125,7 +2194,7 @@ struct EntityStore {
 
   let currentView = "unified";
   let activeFilter = "all";
-  let versionMode = "latest"; // latest | v1 | v2 | v3 | v4 | v5
+  let versionMode = "latest"; // latest | v1 | v2 | v3 | v4 | v5 | v6
   let showCrossLinks = true;
   let collapsed = new Set();
   let timelinePrettyMode = true;
@@ -2137,7 +2206,8 @@ struct EntityStore {
     v2: { label: "v0.0.2", date: "2026-12-24", note: "Organization Core (~80% Co./Gov), Sovereignty Flags, ManagerPool (330=+990), Span-of-Control" },
     v3: { label: "v0.0.5", date: "2026-12-25", note: "12-Neighbor Nav, 3-Layer Rivers, 10m Eroded Terrain, Water Shader, Trees, Portrait HUD" },
     v4: { label: "v0.0.6", date: "2026-12-29", note: "Tabbed YOU Menu, Appearance (.txt) vs Metadata (.json), GODSEYE Observer, 4-Tier Difficulty" },
-    v5: { label: "v0.0.7", date: "2026-12-29", note: "Horizontal Human Timeline (Pre-HE → 12025 HE)" }
+    v5: { label: "v0.0.7", date: "2026-12-29", note: "Horizontal Human Timeline (Pre-HE → 12025 HE)" },
+    v6: { label: "v0.0.7b", date: "2026-12-29", note: "100k-Yr Nested-Wave Climate, PlanetEditor 100k Strip, Climate Seed + Pre-Bake, Save v2 (Planetary), C++20 Parallel & O(1) Picking" }
   };
 
   let cam = { x: 0, y: 0, scale: 1 };
@@ -2576,7 +2646,7 @@ struct EntityStore {
           stop.innerHTML = `<div class="timeline-year">${ms.yearLabel}</div><div class="timeline-dot"></div><div class="timeline-caption">${ms.caption}<small>${ms.sub}</small>${popHtml}</div>`;
           stop.addEventListener("mouseenter", () => {
             stop.classList.add("active");
-            if (!pinnedId) showPopover(ms, stop);
+            if (!pinnedId) showPopover(ms.id, false);
           });
           stop.addEventListener("mouseleave", () => {
             stop.classList.remove("active");
@@ -2593,7 +2663,7 @@ struct EntityStore {
             } else {
               pinnedId = ms.id;
               stop.classList.add("pinned");
-              showPopover(ms, stop);
+              showPopover(ms.id, true);
             }
           });
           axis.appendChild(stop);
