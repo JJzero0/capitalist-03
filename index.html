@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Capitalist 03 — Architecture Mindmap (v5 · Timeline Seed)</title>
+<title>Capitalist 03 — Architecture Mindmap (v0.0.7)</title>
 <style>
   :root {
     --bg: #0e1016;
@@ -829,30 +829,52 @@
     color: #94a3b8;
     margin-top: 2px;
   }
-  body.ver-diff .timeline-strip.dimmed {
+  #ver-select {
+    appearance: none;
+    -webkit-appearance: none;
+    background: #1b2131 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5 L6 7.5 L9 4.5' fill='none' stroke='%23cbd5e1' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 8px center;
+    color: #e2e8f0;
+    border: 1px solid #353f57;
+    border-radius: 7px;
+    padding: 5px 26px 5px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    outline: none;
+  }
+  #ver-select:hover, #ver-select:focus {
+    border-color: #6366f1;
+    background-color: #22293d;
+  }
+  #ver-select option {
+    background: #151925;
+    color: #e2e8f0;
+  }
+  .timeline-strip.dimmed {
     opacity: 0.2;
   }
 </style>
 </head>
-<body class="ver-diff">
+<body>
 
 <!-- Floating Toolbar -->
 <div class="toolbar">
   <div class="toolbar-group">
-    <span class="brand"><span class="brand-dot"></span>Capitalist 03 Mindmap · v5</span>
+    <span class="brand"><span class="brand-dot"></span>Capitalist 03 Mindmap · v0.0.7</span>
     <span class="divider"></span>
     <button class="btn active" id="view-unified" data-view="unified">Unified Architecture</button>
     <button class="btn" id="view-sketch" data-view="sketch">Sketch Fix Compare</button>
   </div>
 
-  <div class="toolbar-group" id="ver-group" title="Highlight what was added in each version">
-    <button class="btn active" data-ver="diff">Version Diff</button>
-    <button class="btn" data-ver="v1">v1 Only</button>
-    <button class="btn" data-ver="v2">v2 New</button>
-    <button class="btn" data-ver="v3">v0.0.5</button>
-    <button class="btn" data-ver="v4">v0.0.6</button>
-    <button class="btn" data-ver="v5">v5 Timeline</button>
-    <button class="btn" data-ver="flat">Equal Contrast</button>
+  <div class="toolbar-group" id="ver-group" title="Show all (Latest) or filter nodes added in a specific version">
+    <select id="ver-select" aria-label="Version filter">
+      <option value="latest" selected>Latest (v0.0.7)</option>
+      <option value="v5">v0.0.7 — Timeline</option>
+      <option value="v4">v0.0.6 — YOU &amp; GODSEYE</option>
+      <option value="v3">v0.0.5 — Terrain &amp; Rivers</option>
+      <option value="v2">v0.0.2 — Orgs &amp; Managers</option>
+      <option value="v1">v0.0.1 — Baseline</option>
+    </select>
   </div>
 
   <div class="toolbar-group" id="filters-group">
@@ -911,9 +933,6 @@
   <div class="legend-row">
     <span class="legend-item"><span class="legend-line"></span>Hierarchy / owns</span>
     <span class="legend-item"><span class="legend-line dashed"></span>Flow / reference / promotes</span>
-    <span class="divider" style="height:12px"></span>
-    <span class="legend-item"><span class="legend-ver-swatch v1"></span>v1 Baseline (dim/muted)</span>
-    <span class="legend-item"><span class="legend-ver-swatch v2"></span>v2–v0.0.6 New (brighter)</span>
   </div>
 </div>
 
@@ -1711,7 +1730,7 @@ struct EntityStore {
       caption: "Hunter-Gatherers",
       sub: "stone tools · Ohalo II · Natufians",
       title: "Pre-HE (< 00001 HE) · Hunter-Gatherers & Stone Tools",
-      tag: "v5",
+      tag: "v0.0.7",
       version: "v5",
       status: "mindmap",
       accent: "#f59e0b",
@@ -1729,7 +1748,7 @@ struct EntityStore {
       caption: "First Settlements",
       sub: "10k BCE · <5% · 00025 HE start",
       title: "00001–00100 HE (~10k BCE) · First Settlements & Farming Spark",
-      tag: "v5",
+      tag: "v0.0.7",
       version: "v5",
       status: "mindmap",
       accent: "#f59e0b",
@@ -1747,7 +1766,7 @@ struct EntityStore {
       caption: "Farming Spreads",
       sub: "6,000 BCE · ~15–20% settled",
       title: "~04000 HE (~6,000 BCE) · Expansion (~15–20% Settled)",
-      tag: "v5",
+      tag: "v0.0.7",
       version: "v5",
       status: "mindmap",
       accent: "#f59e0b",
@@ -1761,7 +1780,7 @@ struct EntityStore {
       caption: "Majority Settled",
       sub: "3,500 BCE · ~60% · 1st cities",
       title: "~06500 HE (~3,500 BCE) · Majority Settled (~60%)",
-      tag: "v5",
+      tag: "v0.0.7",
       version: "v5",
       status: "mindmap",
       accent: "#f59e0b",
@@ -1775,7 +1794,7 @@ struct EntityStore {
       caption: "Consolidated",
       sub: "1,000 BCE · ~90%+ settled",
       title: "~09000 HE (~1,000 BCE) · Consolidated (~90%+ Settled)",
-      tag: "v5",
+      tag: "v0.0.7",
       version: "v5",
       status: "mindmap",
       accent: "#f59e0b",
@@ -1789,7 +1808,7 @@ struct EntityStore {
       caption: "Present Day",
       sub: "2025 CE · default start",
       title: "12025 HE (2025 CE) · Modern Global Economy",
-      tag: "v5",
+      tag: "v0.0.7",
       version: "v5",
       status: "mindmap",
       accent: "#f59e0b",
@@ -1990,13 +2009,16 @@ struct EntityStore {
 
   let currentView = "unified";
   let activeFilter = "all";
-  let versionMode = "diff"; // diff | v1 | v2 | v3 | flat
+  let versionMode = "latest"; // latest | v1 | v2 | v3 | v4 | v5
   let showCrossLinks = true;
   let collapsed = new Set();
 
   const VERSION_META = {
-    v1: { label: "v1 Baseline", date: "2026-12-24", note: "Initial unified synthesis (EntityStore, Pops, 6-step tick, Sketch Compare)" },
-    v2: { label: "v2 NEW",      date: "2026-12-24", note: "Organization Core (~80% Co./Gov), Sovereignty Flags, ManagerPool (330=+990), Span-of-Control" }
+    v1: { label: "v0.0.1", date: "2026-12-24", note: "Initial unified synthesis (EntityStore, Pops, 6-step tick, Sketch Compare)" },
+    v2: { label: "v0.0.2", date: "2026-12-24", note: "Organization Core (~80% Co./Gov), Sovereignty Flags, ManagerPool (330=+990), Span-of-Control" },
+    v3: { label: "v0.0.5", date: "2026-12-25", note: "12-Neighbor Nav, 3-Layer Rivers, 10m Eroded Terrain, Water Shader, Trees, Portrait HUD" },
+    v4: { label: "v0.0.6", date: "2026-12-29", note: "Tabbed YOU Menu, Appearance (.txt) vs Metadata (.json), GODSEYE Observer, 4-Tier Difficulty" },
+    v5: { label: "v0.0.7", date: "2026-12-29", note: "Horizontal Human Timeline (Pre-HE → 12025 HE)" }
   };
 
   let cam = { x: 0, y: 0, scale: 1 };
@@ -2048,26 +2070,21 @@ struct EntityStore {
     title.textContent = node.title;
     el.appendChild(title);
 
-    if (nodeVer === "v2" && currentView === "unified") {
+    if (currentView === "unified") {
       const vp = document.createElement("span");
-      vp.className = "ver-pill v2";
-      vp.textContent = "v2 NEW";
-      el.appendChild(vp);
-    } else if (nodeVer === "v3" && currentView === "unified") {
-      const vp = document.createElement("span");
-      vp.className = "ver-pill v3";
-      vp.textContent = "v0.0.5";
-      el.appendChild(vp);
-    } else if (nodeVer === "v4" && currentView === "unified") {
-      const vp = document.createElement("span");
-      vp.className = "ver-pill v3";
-      vp.textContent = "v0.0.6";
-      el.appendChild(vp);
-    } else if (nodeVer === "v5" && currentView === "unified") {
-      const vp = document.createElement("span");
-      vp.className = "ver-pill v3";
-      vp.textContent = "v5";
-      el.appendChild(vp);
+      const vMeta = VERSION_META[nodeVer] || VERSION_META.v1;
+      if (nodeVer === "v1") {
+        if (node.tag) {
+          const tag = document.createElement("span");
+          tag.className = "tag";
+          tag.textContent = node.tag;
+          el.appendChild(tag);
+        }
+      } else {
+        vp.className = "ver-pill " + (nodeVer === "v2" ? "v2" : "v3");
+        vp.textContent = vMeta.label;
+        el.appendChild(vp);
+      }
     } else if (node.tag) {
       const tag = document.createElement("span");
       tag.className = "tag";
@@ -2553,15 +2570,16 @@ struct EntityStore {
       const statusOk = activeFilter === "all" || n.status === activeFilter;
       const nVer = n.version || "v1";
       let verOk = true;
-      if (currentView === "unified") {
-        if (versionMode === "v1") verOk = nVer === "v1";
-        else if (versionMode === "v2") verOk = nVer === "v2";
-        else if (versionMode === "v3") verOk = nVer === "v3";
-        else if (versionMode === "v4") verOk = nVer === "v4";
-        else if (versionMode === "v5") verOk = nVer === "v5";
+      if (currentView === "unified" && versionMode !== "latest") {
+        verOk = (nVer === versionMode);
       }
       el.classList.toggle("dimmed", !(statusOk && verOk));
     });
+    const stripEl = nodesLayer.querySelector(".timeline-strip");
+    if (stripEl) {
+      const showStrip = (versionMode === "latest" || versionMode === "v5") && (activeFilter === "all" || activeFilter === "mindmap");
+      stripEl.classList.toggle("dimmed", !showStrip);
+    }
   }
 
   function applyHighlight(focusId) {
@@ -2632,9 +2650,9 @@ struct EntityStore {
     const nVer = node.version || "v1";
     const vMeta = VERSION_META[nVer] || VERSION_META.v1;
     const verBadgeHtml = currentView === "unified"
-      ? (nVer === "v2"
-          ? `<span class="pop-badge" style="color:#0b0e14;border-color:${accent};background:${accent}">v2 NEW</span>`
-          : `<span class="pop-badge" style="color:#94a3b8;border-color:#475569;background:#1e293b">v1</span>`)
+      ? (nVer === "v1"
+          ? `<span class="pop-badge" style="color:#94a3b8;border-color:#475569;background:#1e293b">${vMeta.label}</span>`
+          : `<span class="pop-badge" style="color:#0b0e14;border-color:${accent};background:${accent}">${vMeta.label}</span>`)
       : "";
     const showTagBadge = node.tag && node.tag.trim().toLowerCase() !== st.label.trim().toLowerCase();
     popBadges.innerHTML = `
@@ -2816,20 +2834,17 @@ struct EntityStore {
       hidePopover();
       document.getElementById("filters-group").style.opacity = currentView === "sketch" ? "0.45" : "1";
       document.getElementById("ver-group").style.opacity = currentView === "sketch" ? "0.45" : "1";
-      document.body.classList.toggle("ver-diff", currentView === "unified" && versionMode === "diff");
       render(true);
     });
   });
 
-  document.querySelectorAll("[data-ver]").forEach(btn => {
-    btn.addEventListener("click", () => {
-      document.querySelectorAll("[data-ver]").forEach(b => b.classList.remove("active"));
-      btn.classList.add("active");
-      versionMode = btn.dataset.ver;
-      document.body.classList.toggle("ver-diff", currentView === "unified" && versionMode === "diff");
+  const verSelect = document.getElementById("ver-select");
+  if (verSelect) {
+    verSelect.addEventListener("change", () => {
+      versionMode = verSelect.value;
       applyHighlight(pinnedId || hoveredId);
     });
-  });
+  }
 
   document.querySelectorAll("[data-filter]").forEach(btn => {
     btn.addEventListener("click", () => {
