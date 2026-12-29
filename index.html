@@ -93,13 +93,13 @@
     line-height: 1.25;
     white-space: nowrap;
     cursor: pointer;
+    contain: layout style;
     box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
     transition:
-      opacity 0.18s ease,
-      border-color 0.18s ease,
-      background 0.18s ease,
-      box-shadow 0.18s ease,
-      transform 0.15s ease;
+      opacity 0.16s ease,
+      border-color 0.16s ease,
+      background-color 0.16s ease,
+      box-shadow 0.16s ease;
   }
 
   .node:hover,
@@ -209,68 +209,6 @@
     background: #10b981;
     color: #04130e;
     box-shadow: 0 0 10px rgba(16, 185, 129, 0.55);
-  }
-
-  /* Version brightness / saturation / contrast diff encoding (preserves each branch's own hue!) */
-  body.ver-diff .node.ver-v1 {
-    filter: brightness(0.68) saturate(0.45) contrast(0.86);
-    opacity: 0.68;
-  }
-  body.ver-diff .node.ver-v1:hover,
-  body.ver-diff .node.ver-v1.active,
-  body.ver-diff .node.ver-v1.pinned {
-    filter: none;
-    opacity: 1;
-  }
-  body.ver-diff .node.ver-v2,
-  body.ver-diff .node.ver-v3,
-  body.ver-diff .node.ver-v4,
-  body.ver-diff .node.ver-v5,
-  body.ver-diff .node.ver-v6 {
-    filter: brightness(1.18) saturate(1.38) contrast(1.1);
-    border-color: var(--accent) !important;
-    border-width: 1.85px;
-    background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 32%, #1a1f2e) 0%, color-mix(in srgb, var(--accent) 13%, #141824) 100%) !important;
-    box-shadow:
-      0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent),
-      0 0 22px color-mix(in srgb, var(--accent) 36%, transparent),
-      var(--shadow);
-  }
-  body.ver-diff .edge-branch.ver-v1 {
-    stroke-opacity: 0.2 !important;
-    filter: saturate(0.38) brightness(0.75);
-  }
-  body.ver-diff .edge-branch.ver-v2,
-  body.ver-diff .edge-branch.ver-v3,
-  body.ver-diff .edge-branch.ver-v4,
-  body.ver-diff .edge-branch.ver-v5,
-  body.ver-diff .edge-branch.ver-v6 {
-    stroke-opacity: 1 !important;
-    stroke-width: 2.6px !important;
-    filter: saturate(1.45) brightness(1.22);
-  }
-  body.ver-diff .edge-cross.ver-v1 {
-    stroke-opacity: 0.14 !important;
-    filter: saturate(0.35);
-  }
-  body.ver-diff .edge-cross.ver-v2,
-  body.ver-diff .edge-cross.ver-v3,
-  body.ver-diff .edge-cross.ver-v4,
-  body.ver-diff .edge-cross.ver-v5,
-  body.ver-diff .edge-cross.ver-v6 {
-    stroke-opacity: 0.96 !important;
-    stroke-width: 2.3px !important;
-    filter: saturate(1.45) brightness(1.2);
-  }
-
-  /* Ensure hover dimming overrides version dimming cleanly */
-  body.ver-diff .node.dimmed {
-    opacity: 0.16 !important;
-  }
-  body.ver-diff .node.highlight,
-  body.ver-diff .node.active {
-    filter: none !important;
-    opacity: 1 !important;
   }
 
   .node .collapse-btn {
@@ -736,14 +674,15 @@
     border: 1.5px solid rgba(245, 158, 11, 0.55);
     background: linear-gradient(180deg, rgba(245, 158, 11, 0.14) 0%, rgba(18, 22, 33, 0.94) 100%);
     box-shadow: 0 0 28px rgba(245, 158, 11, 0.18), var(--shadow);
-    padding: 16px 26px 22px 26px;
+    padding: 16px 26px 20px 26px;
     box-sizing: border-box;
+    contain: layout style;
   }
   .timeline-strip-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin-bottom: 18px;
+    margin-bottom: 14px;
     font-size: 12px;
     font-weight: 700;
     letter-spacing: 0.06em;
@@ -759,8 +698,8 @@
   }
   .timeline-axis-wrap {
     position: relative;
-    height: 92px;
-    margin: 0 18px;
+    height: 118px;
+    margin: 0 60px;
   }
   .timeline-track {
     position: absolute;
@@ -770,6 +709,7 @@
     height: 3px;
     border-radius: 999px;
     background: linear-gradient(90deg, rgba(148, 163, 184, 0.55) 0%, #f59e0b 12%, #f59e0b 78%, rgba(251, 191, 36, 0.65) 100%);
+    pointer-events: none;
   }
   .timeline-pre-zone {
     position: absolute;
@@ -778,25 +718,33 @@
     height: 7px;
     border-radius: 999px;
     background: repeating-linear-gradient(90deg, rgba(148,163,184,0.35) 0 6px, transparent 6px 10px);
+    pointer-events: none;
   }
   .timeline-stop {
     position: absolute;
     top: 39.5px;
     transform: translate(-50%, -50%);
-    cursor: pointer;
+    pointer-events: none;
     z-index: 2;
   }
+  .timeline-stop.active,
+  .timeline-stop.pinned {
+    z-index: 12;
+  }
   .timeline-dot {
+    position: relative;
+    z-index: 3;
     width: 15px;
     height: 15px;
     border-radius: 50%;
     background: #141824;
     border: 3px solid #f59e0b;
     box-shadow: 0 0 12px rgba(245, 158, 11, 0.55);
-    transition: transform 0.14s ease, background 0.14s ease;
+    transition: transform 0.14s ease, background-color 0.14s ease;
     margin: 0 auto;
+    cursor: pointer;
+    pointer-events: auto;
   }
-  .timeline-stop:hover .timeline-dot,
   .timeline-stop.active .timeline-dot,
   .timeline-stop.pinned .timeline-dot {
     transform: scale(1.32);
@@ -814,23 +762,62 @@
     font-size: 11px;
     font-weight: 700;
     color: #fde68a;
+    padding: 1px 5px;
+    border-radius: 4px;
+    cursor: pointer;
+    pointer-events: auto;
+    z-index: 4;
+    transition: color 0.14s ease, background-color 0.14s ease;
+  }
+  .timeline-stop.active .timeline-year,
+  .timeline-stop.pinned .timeline-year {
+    color: #ffffff;
+    background: rgba(245, 158, 11, 0.26);
   }
   .timeline-caption {
     position: absolute;
-    top: 18px;
+    top: 20px;
     left: 50%;
     transform: translateX(-50%);
-    width: 148px;
+    width: 154px;
     text-align: center;
     font-size: 11px;
-    line-height: 1.25;
+    line-height: 1.28;
     color: #e2e8f0;
+    padding: 4px 6px 5px 6px;
+    border-radius: 8px;
+    background: rgba(16, 20, 31, 0.88);
+    border: 1px solid rgba(148, 163, 184, 0.12);
+    cursor: pointer;
+    pointer-events: auto;
+    z-index: 4;
+    transition: border-color 0.14s ease, background-color 0.14s ease, box-shadow 0.14s ease;
+  }
+  .timeline-stop.active .timeline-caption,
+  .timeline-stop.pinned .timeline-caption {
+    background: rgba(26, 33, 50, 0.96);
+    border-color: rgba(245, 158, 11, 0.65);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
   }
   .timeline-caption small {
     display: block;
     font-size: 9.5px;
     color: #94a3b8;
     margin-top: 2px;
+  }
+  .timeline-stem {
+    position: absolute;
+    left: 50%;
+    width: 0;
+    border-left: 1.5px dashed rgba(245, 158, 11, 0.36);
+    transform: translateX(-50%);
+    pointer-events: none;
+    z-index: 1;
+    transition: border-color 0.14s ease;
+  }
+  .timeline-stop.active .timeline-stem,
+  .timeline-stop.pinned .timeline-stem {
+    border-left-color: rgba(251, 191, 36, 0.92);
   }
   #ver-select {
     appearance: none;
@@ -906,17 +893,18 @@
     top: 34px;
     width: 1px;
     height: 10px;
-    background: rgba(148, 163, 184, 0.35);
+    background: rgba(148, 163, 184, 0.42);
     transform: translateX(-50%);
     pointer-events: none;
   }
   .timeline-scale-tick-label {
     position: absolute;
-    top: 46px;
+    bottom: 13px;
     left: 50%;
     transform: translateX(-50%);
-    font-size: 9px;
-    color: rgba(148, 163, 184, 0.65);
+    font-size: 9.5px;
+    font-weight: 600;
+    color: rgba(148, 163, 184, 0.72);
     white-space: nowrap;
   }
   .timeline-empty {
@@ -927,12 +915,6 @@
     font-size: 12px;
     color: #94a3b8;
     white-space: nowrap;
-  }
-  .timeline-stop.stagger-down .timeline-caption {
-    top: 56px;
-  }
-  .timeline-stop.stagger-down .timeline-year {
-    bottom: 36px;
   }
   .timeline-pop {
     display: inline-block;
@@ -2219,6 +2201,19 @@ struct EntityStore {
   let nodePos = new Map();        // id -> { x, y, w, h, side, level, parentId }
   let treeEdges = [];             // [{ from, to, color, side }]
   let activeCrossLinks = [];      // [{ from, to, label, color, groupEl, pathEl }]
+  let branchPathEls = [];         // cached SVG .edge-branch elements
+  let crossPathEls = [];          // cached SVG .edge-cross elements (excluding timeline conn)
+  let crossLabelEls = [];         // cached SVG .edge-label-group elements
+  let crossAdj = new Map();       // id -> Set of cross-linked neighbor ids
+  let searchIndex = new Map();    // id -> precomputed lowercase search string
+  let searchMatches = [];
+  let searchMatchIdx = -1;
+  let crossLinksLayer = null;     // SVG <g> toggled without full re-render
+  let timelineAnchor = null;      // { stripX, stripY, stripW, defs }
+  let timelineStripEl = null;
+  let timelineConnPathEl = null;
+  let rafTransformId = 0;
+  let lastBgKey = "";
   let hoveredId = null;
   let pinnedId = null;
   let hoverHideTimer = null;
@@ -2333,13 +2328,469 @@ struct EntityStore {
     return el;
   }
 
+  function buildSearchHaystack(n) {
+    return `${n.title || ""} ${n.tag || ""} ${n.summary || ""} ${(n.bullets || []).join(" ")}`.toLowerCase();
+  }
+
+  function renderTimeline() {
+    // Clean up previous timeline DOM/SVG & nodeMap entries without rebuilding the whole mindmap
+    if (timelineStripEl) {
+      timelineStripEl.remove();
+      timelineStripEl = null;
+    }
+    if (timelineConnPathEl) {
+      timelineConnPathEl.remove();
+      timelineConnPathEl = null;
+    }
+    TIMELINE_MILESTONES.forEach(ms => {
+      nodeElements.delete(ms.id);
+      nodeMap.delete(ms.id);
+      searchIndex.delete(ms.id);
+    });
+    nodePos.delete("__timeline_strip_bounds__");
+
+    if (currentView !== "unified" || !timelineAnchor) return;
+    const { stripX, stripY, stripW, defs } = timelineAnchor;
+
+    const strip = document.createElement("div");
+    strip.className = "timeline-strip";
+    strip.style.left = `${stripX}px`;
+    strip.style.top = `${stripY}px`;
+    strip.style.width = `${stripW}px`;
+    strip.dataset.version = "v5";
+
+    const hdr = document.createElement("div");
+    hdr.className = "timeline-strip-header";
+    const hdrLeft = document.createElement("div");
+    hdrLeft.style.display = "inline-flex";
+    hdrLeft.style.alignItems = "center";
+    hdrLeft.style.flexWrap = "wrap";
+    hdrLeft.style.gap = "6px";
+    const titleSpan = document.createElement("span");
+    titleSpan.textContent = "Human Timeline · Holocene Era (HE)";
+    hdrLeft.appendChild(titleSpan);
+
+    const ctrls = document.createElement("div");
+    ctrls.className = "timeline-controls";
+    ["mousedown", "pointerdown", "click", "wheel"].forEach(evName => {
+      ctrls.addEventListener(evName, e => e.stopPropagation());
+    });
+
+    const prettyLbl = document.createElement("label");
+    prettyLbl.className = "timeline-ctrl-check";
+    prettyLbl.title = "ON: evenly spaced readable sequence. OFF: true proportional HE timescale with automatic anti-overlap lane packing.";
+    const prettyChk = document.createElement("input");
+    prettyChk.type = "checkbox";
+    prettyChk.checked = timelinePrettyMode;
+    prettyChk.addEventListener("change", () => {
+      timelinePrettyMode = prettyChk.checked;
+      renderTimeline();
+    });
+    prettyLbl.appendChild(prettyChk);
+    prettyLbl.appendChild(document.createTextNode("Pretty Mode"));
+    ctrls.appendChild(prettyLbl);
+
+    const rangeWrap = document.createElement("span");
+    rangeWrap.className = "timeline-range-wrap";
+    rangeWrap.innerHTML = '<span>From:</span>';
+    const startInp = document.createElement("input");
+    startInp.type = "number";
+    startInp.className = "timeline-year-input";
+    startInp.min = "0";
+    startInp.max = "13000";
+    startInp.step = "100";
+    startInp.value = String(timelineStartYear);
+    startInp.title = "Start year in HE (0 = Pre-HE)";
+    const endInp = document.createElement("input");
+    endInp.type = "number";
+    endInp.className = "timeline-year-input";
+    endInp.min = "0";
+    endInp.max = "13000";
+    endInp.step = "100";
+    endInp.value = String(timelineEndYear);
+    endInp.title = "End year in HE (up to 13000)";
+
+    const applyYearInputs = () => {
+      let s = parseInt(startInp.value, 10);
+      let e = parseInt(endInp.value, 10);
+      if (isNaN(s)) s = 0;
+      if (isNaN(e)) e = 13000;
+      s = Math.max(0, Math.min(13000, s));
+      e = Math.max(0, Math.min(13000, e));
+      if (s > e) { const tmp = s; s = e; e = tmp; }
+      timelineStartYear = s;
+      timelineEndYear = e;
+      renderTimeline();
+    };
+    startInp.addEventListener("change", applyYearInputs);
+    endInp.addEventListener("change", applyYearInputs);
+    startInp.addEventListener("keydown", ev => { if (ev.key === "Enter") applyYearInputs(); });
+    endInp.addEventListener("keydown", ev => { if (ev.key === "Enter") applyYearInputs(); });
+
+    rangeWrap.appendChild(startInp);
+    const toTxt = document.createElement("span");
+    toTxt.textContent = "to";
+    rangeWrap.appendChild(toTxt);
+    rangeWrap.appendChild(endInp);
+    const heTxt = document.createElement("span");
+    heTxt.textContent = "HE";
+    rangeWrap.appendChild(heTxt);
+    ctrls.appendChild(rangeWrap);
+
+    hdrLeft.appendChild(ctrls);
+    hdr.appendChild(hdrLeft);
+
+    const subSpan = document.createElement("span");
+    subSpan.className = "timeline-strip-sub";
+    subSpan.textContent = `${timelinePrettyMode ? "Pretty spacing" : "True scale · auto-spaced"} · Earth pop est. · 0 = Pre-HE · 12025 HE = 2025 CE`;
+    hdr.appendChild(subSpan);
+    strip.appendChild(hdr);
+
+    const axis = document.createElement("div");
+    axis.className = "timeline-axis-wrap";
+
+    const visibleMilestones = TIMELINE_MILESTONES
+      .filter(ms => ms.yearHE >= timelineStartYear && ms.yearHE <= timelineEndYear)
+      .sort((a, b) => a.yearHE - b.yearHE);
+
+    const spanYears = Math.max(1, timelineEndYear - timelineStartYear);
+    const posForMilestone = (ms, idx, count) => {
+      if (timelinePrettyMode) {
+        if (count <= 1) return 0.5;
+        return 0.04 + (idx / (count - 1)) * 0.92;
+      }
+      return 0.02 + ((ms.yearHE - timelineStartYear) / spanYears) * 0.96;
+    };
+
+    const preZoneEnd = timelinePrettyMode
+      ? (visibleMilestones.some(m => m.yearHE === 0) && visibleMilestones.some(m => m.yearHE === 1) ? posForMilestone(visibleMilestones[1], 1, visibleMilestones.length) : 0)
+      : (timelineStartYear === 0 ? Math.min(0.98, 0.02 + (1 / spanYears) * 0.96) : 0);
+    let preZoneEl = null;
+    if (preZoneEnd > 0.01) {
+      preZoneEl = document.createElement("div");
+      preZoneEl.className = "timeline-pre-zone";
+      preZoneEl.style.width = `${preZoneEnd * 100}%`;
+      axis.appendChild(preZoneEl);
+    }
+
+    const track = document.createElement("div");
+    track.className = "timeline-track";
+    axis.appendChild(track);
+
+    const stopItems = [];
+    let anchor00001Item = null;
+
+    if (visibleMilestones.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "timeline-empty";
+      empty.textContent = `No milestones between ${timelineStartYear} and ${timelineEndYear} HE.`;
+      axis.appendChild(empty);
+    } else {
+      const stopFrag = document.createDocumentFragment();
+      visibleMilestones.forEach((ms, idx) => {
+        const pct = posForMilestone(ms, idx, visibleMilestones.length);
+        nodeMap.set(ms.id, ms);
+        searchIndex.set(ms.id, buildSearchHaystack(ms));
+
+        const stop = document.createElement("div");
+        stop.className = "timeline-stop ver-v5";
+        if (pinnedId === ms.id) stop.classList.add("pinned");
+        stop.dataset.id = ms.id;
+        stop.style.left = `${pct * 100}%`;
+
+        const yrEl = document.createElement("div");
+        yrEl.className = "timeline-year";
+        yrEl.textContent = ms.yearLabel;
+
+        const dotEl = document.createElement("div");
+        dotEl.className = "timeline-dot";
+
+        const capEl = document.createElement("div");
+        capEl.className = "timeline-caption";
+        const popHtml = ms.pop ? `<span class="timeline-pop">Pop ${ms.pop}</span>` : "";
+        capEl.innerHTML = `${escapeHtml(ms.caption)}<small>${escapeHtml(ms.sub)}</small>${popHtml}`;
+
+        stop.appendChild(yrEl);
+        stop.appendChild(dotEl);
+        stop.appendChild(capEl);
+
+        const bindInteractive = (targetEl) => {
+          targetEl.addEventListener("mouseenter", () => {
+            clearTimeout(hoverHideTimer);
+            stop.classList.add("active");
+            if (!pinnedId) showPopover(ms.id, false, targetEl);
+          });
+          targetEl.addEventListener("mouseleave", () => {
+            stop.classList.remove("active");
+            if (!pinnedId) {
+              hoverHideTimer = setTimeout(() => {
+                if (!pinnedId) hidePopover();
+              }, 90);
+            }
+          });
+          targetEl.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            if (pinnedId && nodeElements.has(pinnedId)) {
+              nodeElements.get(pinnedId).classList.remove("pinned");
+            }
+            if (pinnedId === ms.id) {
+              pinnedId = null;
+              hidePopover();
+            } else {
+              pinnedId = ms.id;
+              stop.classList.add("pinned");
+              showPopover(ms.id, true, targetEl);
+            }
+          });
+        };
+        bindInteractive(yrEl);
+        bindInteractive(dotEl);
+        bindInteractive(capEl);
+
+        stopFrag.appendChild(stop);
+        nodeElements.set(ms.id, stop);
+
+        const item = { ms, pct, stop, yrEl, dotEl, capEl };
+        if (ms.id === "tl_00001_he") anchor00001Item = item;
+        stopItems.push(item);
+      });
+      axis.appendChild(stopFrag);
+    }
+
+    strip.appendChild(axis);
+    nodesLayer.appendChild(strip);
+    timelineStripEl = strip;
+
+    // --- AUTOMATIC DOM-MEASURED MULTI-LANE COLLISION LAYOUT ---
+    // Single batched read pass (zero forced reflow inside loops)
+    const axisW = axis.clientWidth || (stripW - (26 + 60) * 2);
+    const hdrH = hdr.offsetHeight + 14;
+    const measured = stopItems.map(item => ({
+      ...item,
+      cx: item.pct * axisW,
+      capW: item.capEl.offsetWidth || 154,
+      capH: item.capEl.offsetHeight || 68,
+      yrW: item.yrEl.offsetWidth || 56,
+      yrH: item.yrEl.offsetHeight || 18
+    }));
+
+    const EDGE_OVERSHOOT = 56; // stay cleanly inside .timeline-strip horizontal padding (26 + 60 = 86px)
+    const clampShift = (cx, w) => {
+      const minLeft = -EDGE_OVERSHOOT;
+      const maxRight = axisW + EDGE_OVERSHOOT;
+      let shift = 0;
+      if (cx - w / 2 < minLeft) shift = minLeft - (cx - w / 2);
+      else if (cx + w / 2 > maxRight) shift = maxRight - (cx + w / 2);
+      return shift;
+    };
+
+    // 1) Greedy interval packing for bottom captions (arbitrary number of lanes)
+    // Note: .timeline-stop is 15px tall centered on trackY (dot spans y = 0..15px)
+    const CAP_H_GAP = 14;
+    const CAP_V_GAP = 18;
+    const BASE_CAP_TOP = 24;
+    const capLanes = []; // [{ right, maxH }]
+
+    measured.forEach(m => {
+      m.capShift = clampShift(m.cx, m.capW);
+      const leftEdge = m.cx + m.capShift - m.capW / 2;
+      const rightEdge = m.cx + m.capShift + m.capW / 2;
+      let laneIdx = -1;
+      for (let i = 0; i < capLanes.length; i++) {
+        if (capLanes[i].right + CAP_H_GAP <= leftEdge) {
+          laneIdx = i;
+          break;
+        }
+      }
+      if (laneIdx === -1) {
+        laneIdx = capLanes.length;
+        capLanes.push({ right: rightEdge, maxH: m.capH });
+      } else {
+        capLanes[laneIdx].right = rightEdge;
+        if (m.capH > capLanes[laneIdx].maxH) capLanes[laneIdx].maxH = m.capH;
+      }
+      m.capLane = laneIdx;
+    });
+
+    const capLaneTops = [];
+    let cursorDown = BASE_CAP_TOP;
+    for (let i = 0; i < capLanes.length; i++) {
+      capLaneTops.push(cursorDown);
+      cursorDown += capLanes[i].maxH + CAP_V_GAP;
+    }
+    const bottomNeeded = capLanes.length > 0 ? (cursorDown - CAP_V_GAP - 7.5 + 12) : 64;
+
+    // 2) Greedy interval packing for top year labels (arbitrary number of lanes)
+    const YEAR_H_GAP = 12;
+    const YEAR_V_GAP = 10;
+    const BASE_YEAR_BOT = 22;
+    const yrLanes = []; // [{ right, maxH }]
+
+    measured.forEach(m => {
+      m.yrShift = clampShift(m.cx, m.yrW);
+      const leftEdge = m.cx + m.yrShift - m.yrW / 2;
+      const rightEdge = m.cx + m.yrShift + m.yrW / 2;
+      let laneIdx = -1;
+      for (let i = 0; i < yrLanes.length; i++) {
+        if (yrLanes[i].right + YEAR_H_GAP <= leftEdge) {
+          laneIdx = i;
+          break;
+        }
+      }
+      if (laneIdx === -1) {
+        laneIdx = yrLanes.length;
+        yrLanes.push({ right: rightEdge, maxH: m.yrH });
+      } else {
+        yrLanes[laneIdx].right = rightEdge;
+        if (m.yrH > yrLanes[laneIdx].maxH) yrLanes[laneIdx].maxH = m.yrH;
+      }
+      m.yrLane = laneIdx;
+    });
+
+    const yrLaneBots = [];
+    let cursorUp = BASE_YEAR_BOT;
+    for (let i = 0; i < yrLanes.length; i++) {
+      yrLaneBots.push(cursorUp);
+      cursorUp += yrLanes[i].maxH + YEAR_V_GAP;
+    }
+    const topNeeded = yrLanes.length > 0 ? (cursorUp - YEAR_V_GAP - 7.5 + 16) : 38;
+
+    const trackY = Math.max(38, Math.ceil(topNeeded));
+    const axisH = Math.ceil(trackY + bottomNeeded);
+
+    // Single batched write pass for axis, track, stops, stems, and scale ticks
+    axis.style.height = `${axisH}px`;
+    track.style.top = `${trackY - 1.5}px`;
+    if (preZoneEl) preZoneEl.style.top = `${trackY - 3.5}px`;
+
+    measured.forEach(m => {
+      m.stop.style.top = `${trackY}px`;
+      const capTop = capLaneTops[m.capLane];
+      m.capEl.style.top = `${capTop}px`;
+      if (Math.abs(m.capShift) > 0.5) {
+        m.capEl.style.transform = `translateX(calc(-50% + ${m.capShift.toFixed(1)}px))`;
+      }
+      const yrBot = yrLaneBots[m.yrLane];
+      m.yrEl.style.bottom = `${yrBot}px`;
+      if (Math.abs(m.yrShift) > 0.5) {
+        m.yrEl.style.transform = `translateX(calc(-50% + ${m.yrShift.toFixed(1)}px))`;
+      }
+      // Draw a subtle vertical leader stem down from the dot to any staggered caption (lane > 0)
+      if (m.capLane > 0) {
+        const stem = document.createElement("div");
+        stem.className = "timeline-stem";
+        stem.style.top = "15px";
+        stem.style.height = `${Math.max(0, capTop - 15)}px`;
+        m.stop.insertBefore(stem, m.dotEl);
+      }
+    });
+
+    // Subtle year grid ticks in True Scale mode (skip tick numbers near milestone dots so zero overlap)
+    if (!timelinePrettyMode) {
+      const tickFrag = document.createDocumentFragment();
+      const roughStep = spanYears / 6;
+      const stepChoices = [100, 250, 500, 1000, 2000, 2500, 5000];
+      const tickStep = stepChoices.find(st => st >= roughStep) || 5000;
+      const firstTick = Math.ceil(timelineStartYear / tickStep) * tickStep;
+      for (let ty = firstTick; ty <= timelineEndYear; ty += tickStep) {
+        const tp = 0.02 + ((ty - timelineStartYear) / spanYears) * 0.96;
+        const tx = tp * axisW;
+        const tk = document.createElement("div");
+        tk.className = "timeline-scale-tick";
+        tk.style.left = `${tp * 100}%`;
+        tk.style.top = `${trackY - 5}px`;
+
+        const overlapsStop = measured.some(m => Math.abs(tx - m.cx) < 42);
+        if (!overlapsStop) {
+          const tl = document.createElement("div");
+          tl.className = "timeline-scale-tick-label";
+          tl.textContent = ty === 0 ? "0" : String(ty);
+          tk.appendChild(tl);
+        }
+        tickFrag.appendChild(tk);
+      }
+      axis.insertBefore(tickFrag, track);
+    }
+
+    // Register exact strip bounding box so Fit frames all auto-spaced lanes cleanly
+    const realStripH = strip.offsetHeight || (16 + hdrH + axisH + 20);
+    nodePos.set("__timeline_strip_bounds__", {
+      x: stripX + stripW / 2,
+      y: stripY + realStripH / 2,
+      w: stripW,
+      h: realStripH,
+      side: 0,
+      level: 99,
+      parentId: null,
+      accent: "#f59e0b"
+    });
+
+    // Curved connector arrow from TIME & Delegation right edge cleanly above 00001 HE's top label stack
+    const tdPos = nodePos.get("time_delegation");
+    if (tdPos && anchor00001Item) {
+      if (!svg.querySelector("#arrow-f59e0b")) {
+        const am = document.createElementNS("http://www.w3.org/2000/svg", "marker");
+        am.setAttribute("id", "arrow-f59e0b");
+        am.setAttribute("viewBox", "0 0 10 10");
+        am.setAttribute("refX", "9");
+        am.setAttribute("refY", "5");
+        am.setAttribute("markerWidth", "7");
+        am.setAttribute("markerHeight", "7");
+        am.setAttribute("orient", "auto-start-reverse");
+        const ap = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        ap.setAttribute("d", "M 0 1 L 10 5 L 0 9 z");
+        ap.setAttribute("fill", "#f59e0b");
+        am.appendChild(ap);
+        defs.appendChild(am);
+      }
+      const anchorM = measured.find(m => m.ms.id === "tl_00001_he");
+      const anchorCx = anchorM ? anchorM.cx : anchor00001Item.pct * axisW;
+      // Clear EVERY stacked year label around anchorCx so arrow never crosses text
+      let maxClearanceAboveDot = 28;
+      measured.forEach(m => {
+        if (Math.abs(m.cx - anchorCx) < 60) {
+          maxClearanceAboveDot = Math.max(maxClearanceAboveDot, yrLaneBots[m.yrLane] + m.yrH - 7.5);
+        }
+      });
+
+      const ax1 = tdPos.x + tdPos.w / 2;
+      const ay1 = tdPos.y;
+      const axisLeft = stripX + 26 + 60;
+      const ax2 = axisLeft + anchorCx;
+      const ay2 = stripY + 16 + hdrH + trackY - maxClearanceAboveDot - 8;
+      const bendX = Math.max(ax1 + 34, ax2 + 42);
+      const conn = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      conn.setAttribute("d", `M ${ax1} ${ay1} C ${bendX} ${ay1}, ${bendX} ${ay2 - 48}, ${ax2} ${ay2}`);
+      conn.setAttribute("fill", "none");
+      conn.setAttribute("stroke", "#f59e0b");
+      conn.setAttribute("stroke-width", "2.1");
+      conn.setAttribute("stroke-opacity", "0.85");
+      conn.setAttribute("stroke-dasharray", "6 5");
+      conn.setAttribute("marker-end", "url(#arrow-f59e0b)");
+      conn.setAttribute("class", "edge-cross ver-v5");
+      svg.appendChild(conn);
+      timelineConnPathEl = conn;
+    }
+
+    applyFilter();
+  }
+
   function render(shouldFit = true) {
     const { tree, cross } = currentData();
     nodeMap.clear();
     nodeElements.clear();
     nodePos.clear();
+    searchIndex.clear();
+    crossAdj.clear();
     treeEdges = [];
     activeCrossLinks = [];
+    branchPathEls = [];
+    crossPathEls = [];
+    crossLabelEls = [];
+    timelineAnchor = null;
+    timelineStripEl = null;
+    timelineConnPathEl = null;
+    crossLinksLayer = null;
     nodesLayer.innerHTML = "";
     svg.innerHTML = "";
 
@@ -2363,18 +2814,21 @@ struct EntityStore {
     });
     svg.appendChild(defs);
 
-    // Build & measure DOM nodes off-screen at (0,0)
+    // Build all DOM nodes in a DocumentFragment (single DOM insertion)
+    const nodeFrag = document.createDocumentFragment();
     function registerNodes(node, level) {
       nodeMap.set(node.id, node);
+      searchIndex.set(node.id, buildSearchHaystack(node));
       const el = createNodeEl(node, level);
-      nodesLayer.appendChild(el);
+      nodeFrag.appendChild(el);
       nodeElements.set(node.id, el);
       const kids = level === 0 ? [...(node.left || []), ...(node.right || [])] : getVisibleChildren(node);
       kids.forEach(k => registerNodes(k, level + 1));
     }
     registerNodes(tree, 0);
+    nodesLayer.appendChild(nodeFrag);
 
-    // Measure natural widths/heights (scale-independent)
+    // Measure natural widths/heights in a single batched read pass
     const dims = new Map();
     nodeElements.forEach((el, id) => {
       dims.set(id, { w: el.offsetWidth, h: el.offsetHeight });
@@ -2443,7 +2897,7 @@ struct EntityStore {
       });
     });
 
-    // Apply DOM positions
+    // Apply DOM positions in one write pass
     nodePos.forEach((p, id) => {
       const el = nodeElements.get(id);
       if (el) {
@@ -2452,7 +2906,7 @@ struct EntityStore {
       }
     });
 
-    // Horizontal Human Timeline bar anchored beneath the bottom-right branches
+    // Compute anchor for Horizontal Human Timeline bar beneath the bottom-right branches
     if (currentView === "unified") {
       let maxRightY = -Infinity;
       let maxRightX = -Infinity;
@@ -2467,261 +2921,8 @@ struct EntityStore {
       const stripX = isFinite(minRightX) ? minRightX : 180;
       const stripW = Math.max(1080, isFinite(maxRightX) ? (maxRightX - stripX + 180) : 1120);
       const stripY = (isFinite(maxRightY) ? maxRightY : 260) + 96;
-      const stripH = timelinePrettyMode ? 178 : 220;
-
-      const strip = document.createElement("div");
-      strip.className = "timeline-strip";
-      strip.style.left = `${stripX}px`;
-      strip.style.top = `${stripY}px`;
-      strip.style.width = `${stripW}px`;
-      strip.dataset.version = "v5";
-
-      const hdr = document.createElement("div");
-      hdr.className = "timeline-strip-header";
-      const hdrLeft = document.createElement("div");
-      hdrLeft.style.display = "inline-flex";
-      hdrLeft.style.alignItems = "center";
-      hdrLeft.style.flexWrap = "wrap";
-      hdrLeft.style.gap = "6px";
-      const titleSpan = document.createElement("span");
-      titleSpan.textContent = "Human Timeline · Holocene Era (HE)";
-      hdrLeft.appendChild(titleSpan);
-
-      const ctrls = document.createElement("div");
-      ctrls.className = "timeline-controls";
-      ["mousedown", "pointerdown", "click", "wheel"].forEach(evName => {
-        ctrls.addEventListener(evName, e => e.stopPropagation());
-      });
-
-      const prettyLbl = document.createElement("label");
-      prettyLbl.className = "timeline-ctrl-check";
-      prettyLbl.title = "ON: evenly spaced readable sequence. OFF: true proportional HE timescale.";
-      const prettyChk = document.createElement("input");
-      prettyChk.type = "checkbox";
-      prettyChk.checked = timelinePrettyMode;
-      prettyChk.addEventListener("change", () => {
-        timelinePrettyMode = prettyChk.checked;
-        render(false);
-      });
-      prettyLbl.appendChild(prettyChk);
-      prettyLbl.appendChild(document.createTextNode("Pretty Mode"));
-      ctrls.appendChild(prettyLbl);
-
-      const rangeWrap = document.createElement("span");
-      rangeWrap.className = "timeline-range-wrap";
-      rangeWrap.innerHTML = '<span>From:</span>';
-      const startInp = document.createElement("input");
-      startInp.type = "number";
-      startInp.className = "timeline-year-input";
-      startInp.min = "0";
-      startInp.max = "13000";
-      startInp.step = "100";
-      startInp.value = String(timelineStartYear);
-      startInp.title = "Start year in HE (0 = Pre-HE)";
-      const endInp = document.createElement("input");
-      endInp.type = "number";
-      endInp.className = "timeline-year-input";
-      endInp.min = "0";
-      endInp.max = "13000";
-      endInp.step = "100";
-      endInp.value = String(timelineEndYear);
-      endInp.title = "End year in HE (up to 13000)";
-
-      const applyYearInputs = () => {
-        let s = parseInt(startInp.value, 10);
-        let e = parseInt(endInp.value, 10);
-        if (isNaN(s)) s = 0;
-        if (isNaN(e)) e = 13000;
-        s = Math.max(0, Math.min(13000, s));
-        e = Math.max(0, Math.min(13000, e));
-        if (s > e) { const tmp = s; s = e; e = tmp; }
-        timelineStartYear = s;
-        timelineEndYear = e;
-        render(false);
-      };
-      startInp.addEventListener("change", applyYearInputs);
-      endInp.addEventListener("change", applyYearInputs);
-      startInp.addEventListener("keydown", ev => { if (ev.key === "Enter") applyYearInputs(); });
-      endInp.addEventListener("keydown", ev => { if (ev.key === "Enter") applyYearInputs(); });
-
-      rangeWrap.appendChild(startInp);
-      const toTxt = document.createElement("span");
-      toTxt.textContent = "to";
-      rangeWrap.appendChild(toTxt);
-      rangeWrap.appendChild(endInp);
-      const heTxt = document.createElement("span");
-      heTxt.textContent = "HE";
-      rangeWrap.appendChild(heTxt);
-      ctrls.appendChild(rangeWrap);
-
-      hdrLeft.appendChild(ctrls);
-      hdr.appendChild(hdrLeft);
-
-      const subSpan = document.createElement("span");
-      subSpan.className = "timeline-strip-sub";
-      subSpan.textContent = `${timelinePrettyMode ? "Pretty spacing" : "True scale"} · Earth pop est. · 0 = Pre-HE · 12025 HE = 2025 CE`;
-      hdr.appendChild(subSpan);
-      strip.appendChild(hdr);
-
-      const axis = document.createElement("div");
-      axis.className = "timeline-axis-wrap";
-      axis.style.height = timelinePrettyMode ? "114px" : "152px";
-
-      const visibleMilestones = TIMELINE_MILESTONES
-        .filter(ms => ms.yearHE >= timelineStartYear && ms.yearHE <= timelineEndYear)
-        .sort((a, b) => a.yearHE - b.yearHE);
-
-      const spanYears = Math.max(1, timelineEndYear - timelineStartYear);
-      const posForMilestone = (ms, idx, count) => {
-        if (timelinePrettyMode) {
-          if (count <= 1) return 0.5;
-          return 0.05 + (idx / (count - 1)) * 0.90;
-        }
-        return 0.02 + ((ms.yearHE - timelineStartYear) / spanYears) * 0.96;
-      };
-
-      const preZoneEnd = timelinePrettyMode
-        ? (visibleMilestones.some(m => m.yearHE === 0) && visibleMilestones.some(m => m.yearHE === 1) ? posForMilestone(visibleMilestones[1], 1, visibleMilestones.length) : 0)
-        : (timelineStartYear === 0 ? Math.min(0.98, 0.02 + (1 / spanYears) * 0.96) : 0);
-      if (preZoneEnd > 0.01) {
-        const preZone = document.createElement("div");
-        preZone.className = "timeline-pre-zone";
-        preZone.style.width = `${preZoneEnd * 100}%`;
-        axis.appendChild(preZone);
-      }
-
-      const track = document.createElement("div");
-      track.className = "timeline-track";
-      axis.appendChild(track);
-
-      // Subtle year grid ticks in True Scale mode
-      if (!timelinePrettyMode) {
-        const roughStep = spanYears / 6;
-        const stepChoices = [100, 250, 500, 1000, 2000, 2500, 5000];
-        let tickStep = stepChoices.find(st => st >= roughStep) || 5000;
-        const firstTick = Math.ceil(timelineStartYear / tickStep) * tickStep;
-        for (let ty = firstTick; ty <= timelineEndYear; ty += tickStep) {
-          const tp = 0.02 + ((ty - timelineStartYear) / spanYears) * 0.96;
-          const tk = document.createElement("div");
-          tk.className = "timeline-scale-tick";
-          tk.style.left = `${tp * 100}%`;
-          const tl = document.createElement("div");
-          tl.className = "timeline-scale-tick-label";
-          tl.textContent = ty === 0 ? "0" : String(ty);
-          tk.appendChild(tl);
-          axis.appendChild(tk);
-        }
-      }
-
-      let anchor00001Pos = null;
-      if (visibleMilestones.length === 0) {
-        const empty = document.createElement("div");
-        empty.className = "timeline-empty";
-        empty.textContent = `No milestones between ${timelineStartYear} and ${timelineEndYear} HE.`;
-        axis.appendChild(empty);
-      } else {
-        let lastLabelX = -999;
-        let lastStagger = false;
-        const axisEstW = stripW - (26 + 18) * 2;
-        visibleMilestones.forEach((ms, idx) => {
-          const pct = posForMilestone(ms, idx, visibleMilestones.length);
-          const estX = pct * axisEstW;
-          if (ms.id === "tl_00001_he") anchor00001Pos = pct;
-
-          nodeMap.set(ms.id, ms);
-          const stop = document.createElement("div");
-          let staggerCls = "";
-          if (!timelinePrettyMode && (estX - lastLabelX) < 138 && !lastStagger) {
-            staggerCls = " stagger-down";
-            lastStagger = true;
-          } else {
-            lastStagger = false;
-          }
-          lastLabelX = estX;
-
-          stop.className = "timeline-stop ver-v5" + staggerCls;
-          stop.dataset.id = ms.id;
-          stop.style.left = `${pct * 100}%`;
-          const popHtml = ms.pop ? `<span class="timeline-pop">Pop ${ms.pop}</span>` : "";
-          stop.innerHTML = `<div class="timeline-year">${ms.yearLabel}</div><div class="timeline-dot"></div><div class="timeline-caption">${ms.caption}<small>${ms.sub}</small>${popHtml}</div>`;
-          stop.addEventListener("mouseenter", () => {
-            stop.classList.add("active");
-            if (!pinnedId) showPopover(ms.id, false);
-          });
-          stop.addEventListener("mouseleave", () => {
-            stop.classList.remove("active");
-            if (!pinnedId) hidePopover();
-          });
-          stop.addEventListener("click", (ev) => {
-            ev.stopPropagation();
-            if (pinnedId && nodeElements.has(pinnedId)) {
-              nodeElements.get(pinnedId).classList.remove("pinned");
-            }
-            if (pinnedId === ms.id) {
-              pinnedId = null;
-              hidePopover();
-            } else {
-              pinnedId = ms.id;
-              stop.classList.add("pinned");
-              showPopover(ms.id, true);
-            }
-          });
-          axis.appendChild(stop);
-          nodeElements.set(ms.id, stop);
-        });
-      }
-
-      strip.appendChild(axis);
-      nodesLayer.appendChild(strip);
-
-      // Register strip bounding box so Fit frames the horizontal timeline too
-      nodePos.set("__timeline_strip_bounds__", {
-        x: stripX + stripW / 2,
-        y: stripY + stripH / 2,
-        w: stripW,
-        h: stripH,
-        side: 0,
-        level: 99,
-        parentId: null,
-        accent: "#f59e0b"
-      });
-
-      // Curved connector arrow from TIME & Delegation right edge down to 00001 HE (tracks Pretty/True Scale dynamically)
-      const tdPos = nodePos.get("time_delegation");
-      if (tdPos && anchor00001Pos !== null) {
-        if (!svg.querySelector("#arrow-f59e0b")) {
-          const am = document.createElementNS("http://www.w3.org/2000/svg", "marker");
-          am.setAttribute("id", "arrow-f59e0b");
-          am.setAttribute("viewBox", "0 0 10 10");
-          am.setAttribute("refX", "9");
-          am.setAttribute("refY", "5");
-          am.setAttribute("markerWidth", "7");
-          am.setAttribute("markerHeight", "7");
-          am.setAttribute("orient", "auto-start-reverse");
-          const ap = document.createElementNS("http://www.w3.org/2000/svg", "path");
-          ap.setAttribute("d", "M 0 1 L 10 5 L 0 9 z");
-          ap.setAttribute("fill", "#f59e0b");
-          am.appendChild(ap);
-          defs.appendChild(am);
-        }
-        const ax1 = tdPos.x + tdPos.w / 2;
-        const ay1 = tdPos.y;
-        const axisLeft = stripX + 26 + 18;
-        const axisW = stripW - (26 + 18) * 2;
-        const ax2 = axisLeft + axisW * anchor00001Pos;
-        const ay2 = stripY + 16 + 31 + 38 - 14;
-        const bendX = Math.max(ax1 + 34, ax2 + 42);
-        const conn = document.createElementNS("http://www.w3.org/2000/svg", "path");
-        conn.setAttribute("d", `M ${ax1} ${ay1} C ${bendX} ${ay1}, ${bendX} ${ay2 - 48}, ${ax2} ${ay2}`);
-        conn.setAttribute("fill", "none");
-        conn.setAttribute("stroke", "#f59e0b");
-        conn.setAttribute("stroke-width", "2.1");
-        conn.setAttribute("stroke-opacity", "0.85");
-        conn.setAttribute("stroke-dasharray", "6 5");
-        conn.setAttribute("marker-end", "url(#arrow-f59e0b)");
-        conn.setAttribute("class", "edge-cross ver-v5");
-        svg.appendChild(conn);
-      }
+      timelineAnchor = { stripX, stripY, stripW, defs };
+      renderTimeline();
     }
 
     // Banners for Sketch Comparison mode
@@ -2753,7 +2954,8 @@ struct EntityStore {
       }
     }
 
-    // Draw Bezier tree branch edges
+    // Draw Bezier tree branch edges in a single DocumentFragment
+    const branchFrag = document.createDocumentFragment();
     treeEdges.forEach(e => {
       const a = nodePos.get(e.from);
       const b = nodePos.get(e.to);
@@ -2774,84 +2976,105 @@ struct EntityStore {
       path.setAttribute("class", `edge-branch ver-${edgeVer}`);
       path.dataset.from = e.from;
       path.dataset.to = e.to;
-      svg.appendChild(path);
+      branchFrag.appendChild(path);
+      branchPathEls.push(path);
     });
+    svg.appendChild(branchFrag);
 
-    // Draw dashed cross-links (only when both endpoints are visible)
-    if (showCrossLinks) {
-      cross.forEach((link, idx) => {
-        const a = nodePos.get(link.from);
-        const b = nodePos.get(link.to);
-        if (!a || !b) return;
+    // Draw dashed cross-links in a dedicated toggleable <g> layer with batched getBBox() reads
+    crossLinksLayer = document.createElementNS("http://www.w3.org/2000/svg", "g");
+    crossLinksLayer.setAttribute("id", "cross-links-layer");
+    if (!showCrossLinks) crossLinksLayer.style.display = "none";
 
-        let pathD, lx, ly;
-        if (currentView === "sketch") {
-          const x1 = a.x + a.w / 2;
-          const x2 = b.x - b.w / 2;
-          const y1 = a.y;
-          const y2 = b.y;
-          pathD = `M ${x1} ${y1} L ${x2} ${y2}`;
-          lx = (x1 + x2) / 2;
-          ly = (y1 + y2) / 2 - 12;
+    const pendingLabels = [];
+    cross.forEach((link, idx) => {
+      const a = nodePos.get(link.from);
+      const b = nodePos.get(link.to);
+      if (!a || !b) return;
+
+      let pathD, lx, ly;
+      if (currentView === "sketch") {
+        const x1 = a.x + a.w / 2;
+        const x2 = b.x - b.w / 2;
+        const y1 = a.y;
+        const y2 = b.y;
+        pathD = `M ${x1} ${y1} L ${x2} ${y2}`;
+        lx = (x1 + x2) / 2;
+        ly = (y1 + y2) / 2 - 12;
+      } else {
+        const sameSide = a.side === b.side && a.side !== 0;
+        if (sameSide) {
+          const x1 = a.x + a.side * (a.w / 2);
+          const x2 = b.x + b.side * (b.w / 2);
+          const arcOffset = a.side * (90 + (idx % 3) * 34);
+          const cx = Math.max(a.side * x1, a.side * x2) * a.side + arcOffset;
+          pathD = `M ${x1} ${a.y} C ${cx} ${a.y}, ${cx} ${b.y}, ${x2} ${b.y}`;
+          lx = cx * 0.88 + ((x1 + x2) / 2) * 0.12;
+          ly = (a.y + b.y) / 2;
         } else {
-          // Graceful sweeping arc routed slightly outside the tree clutter
-          const sameSide = a.side === b.side && a.side !== 0;
-          if (sameSide) {
-            const x1 = a.x + a.side * (a.w / 2);
-            const x2 = b.x + b.side * (b.w / 2);
-            const arcOffset = a.side * (90 + (idx % 3) * 34);
-            const cx = Math.max(a.side * x1, a.side * x2) * a.side + arcOffset;
-            pathD = `M ${x1} ${a.y} C ${cx} ${a.y}, ${cx} ${b.y}, ${x2} ${b.y}`;
-            lx = cx * 0.88 + ((x1 + x2) / 2) * 0.12;
-            ly = (a.y + b.y) / 2;
-          } else {
-            const x1 = a.x + (b.x >= a.x ? a.w / 2 : -a.w / 2);
-            const x2 = b.x + (b.x >= a.x ? -b.w / 2 : b.w / 2);
-            const midX = (x1 + x2) / 2;
-            const bendY = Math.min(a.y, b.y) - 55 - (idx % 2) * 28;
-            pathD = `M ${x1} ${a.y} Q ${midX} ${bendY}, ${x2} ${b.y}`;
-            lx = midX;
-            ly = (0.25 * a.y + 0.5 * bendY + 0.25 * b.y);
-          }
+          const x1 = a.x + (b.x >= a.x ? a.w / 2 : -a.w / 2);
+          const x2 = b.x + (b.x >= a.x ? -b.w / 2 : b.w / 2);
+          const midX = (x1 + x2) / 2;
+          const bendY = Math.min(a.y, b.y) - 55 - (idx % 2) * 28;
+          pathD = `M ${x1} ${a.y} Q ${midX} ${bendY}, ${x2} ${b.y}`;
+          lx = midX;
+          ly = (0.25 * a.y + 0.5 * bendY + 0.25 * b.y);
         }
+      }
 
-        const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-        path.setAttribute("d", pathD);
-        path.setAttribute("stroke", link.color);
-        path.setAttribute("stroke-width", "1.65");
-        path.setAttribute("stroke-opacity", "0.6");
-        path.setAttribute("marker-end", `url(#arrow-${link.color.replace("#", "")})`);
-        const linkVer = link.version || "v1";
-        path.setAttribute("class", `edge-cross ver-${linkVer}`);
-        path.dataset.from = link.from;
-        path.dataset.to = link.to;
-        svg.appendChild(path);
+      const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      path.setAttribute("d", pathD);
+      path.setAttribute("stroke", link.color);
+      path.setAttribute("stroke-width", "1.65");
+      path.setAttribute("stroke-opacity", "0.6");
+      path.setAttribute("marker-end", `url(#arrow-${link.color.replace("#", "")})`);
+      const linkVer = link.version || "v1";
+      path.setAttribute("class", `edge-cross ver-${linkVer}`);
+      path.dataset.from = link.from;
+      path.dataset.to = link.to;
+      crossLinksLayer.appendChild(path);
+      crossPathEls.push(path);
 
-        // Compact edge pill label
-        const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
-        g.setAttribute("class", "edge-label-group");
-        g.dataset.from = link.from;
-        g.dataset.to = link.to;
+      const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+      g.setAttribute("class", "edge-label-group");
+      g.dataset.from = link.from;
+      g.dataset.to = link.to;
 
-        const txt = document.createElementNS("http://www.w3.org/2000/svg", "text");
-        txt.setAttribute("class", "edge-label-text");
-        txt.setAttribute("x", lx);
-        txt.setAttribute("y", ly);
-        txt.textContent = link.label;
-        g.appendChild(txt);
-        svg.appendChild(g);
+      const txt = document.createElementNS("http://www.w3.org/2000/svg", "text");
+      txt.setAttribute("class", "edge-label-text");
+      txt.setAttribute("x", lx);
+      txt.setAttribute("y", ly);
+      txt.textContent = link.label;
+      g.appendChild(txt);
+      crossLinksLayer.appendChild(g);
+      crossLabelEls.push(g);
 
-        const bbox = txt.getBBox();
+      if (!crossAdj.has(link.from)) crossAdj.set(link.from, new Set());
+      if (!crossAdj.has(link.to)) crossAdj.set(link.to, new Set());
+      crossAdj.get(link.from).add(link.to);
+      crossAdj.get(link.to).add(link.from);
+
+      pendingLabels.push({ g, txt });
+      activeCrossLinks.push({ ...link, pathEl: path, groupEl: g });
+    });
+    svg.appendChild(crossLinksLayer);
+
+    // Batched SVG getBBox() read pass -> batched rect write pass (eliminates O(N) forced reflows)
+    if (pendingLabels.length > 0) {
+      const wasHidden = crossLinksLayer.style.display === "none";
+      if (wasHidden) crossLinksLayer.style.display = "";
+      const boxes = pendingLabels.map(item => item.txt.getBBox());
+      pendingLabels.forEach((item, i) => {
+        const bbox = boxes[i];
         const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
         rect.setAttribute("class", "edge-label-bg");
         rect.setAttribute("x", bbox.x - 6);
         rect.setAttribute("y", bbox.y - 3);
         rect.setAttribute("width", bbox.width + 12);
         rect.setAttribute("height", bbox.height + 6);
-        g.insertBefore(rect, txt);
-
-        activeCrossLinks.push({ ...link, pathEl: path, groupEl: g });
+        item.g.insertBefore(rect, item.txt);
       });
+      if (wasHidden) crossLinksLayer.style.display = "none";
     }
 
     if (pinnedId && nodeElements.has(pinnedId)) {
@@ -2900,9 +3123,10 @@ struct EntityStore {
   }
 
   function applyFilter() {
+    const rootId = currentData().tree.id;
     nodeElements.forEach((el, id) => {
       const n = nodeMap.get(id);
-      if (!n || id === currentData().tree.id) return;
+      if (!n || id === rootId) return;
       const statusOk = activeFilter === "all" || n.status === activeFilter;
       const nVer = n.version || "v1";
       let verOk = true;
@@ -2911,59 +3135,66 @@ struct EntityStore {
       }
       el.classList.toggle("dimmed", !(statusOk && verOk));
     });
-    const stripEl = nodesLayer.querySelector(".timeline-strip");
-    if (stripEl) {
+    if (timelineStripEl) {
       const showStrip = (versionMode === "latest" || versionMode === "v5") && (activeFilter === "all" || activeFilter === "mindmap");
-      stripEl.classList.toggle("dimmed", !showStrip);
+      timelineStripEl.classList.toggle("dimmed", !showStrip);
+      if (timelineConnPathEl) timelineConnPathEl.classList.toggle("dimmed", !showStrip);
     }
   }
 
   function applyHighlight(focusId) {
-    const branchPaths = svg.querySelectorAll(".edge-branch");
-    const crossPaths = svg.querySelectorAll(".edge-cross");
-    const crossLabels = svg.querySelectorAll(".edge-label-group");
-
     if (!focusId) {
       nodeElements.forEach(el => {
         el.classList.remove("active", "dimmed");
       });
-      branchPaths.forEach(p => p.classList.remove("highlight", "dimmed"));
-      crossPaths.forEach(p => p.classList.remove("highlight", "dimmed"));
-      crossLabels.forEach(g => g.classList.remove("highlight", "dimmed"));
+      for (let i = 0; i < branchPathEls.length; i++) {
+        branchPathEls[i].classList.remove("highlight", "dimmed");
+      }
+      for (let i = 0; i < crossPathEls.length; i++) {
+        crossPathEls[i].classList.remove("highlight", "dimmed");
+      }
+      for (let i = 0; i < crossLabelEls.length; i++) {
+        crossLabelEls[i].classList.remove("highlight", "dimmed");
+      }
+      if (timelineConnPathEl) timelineConnPathEl.classList.remove("highlight", "dimmed");
       applyFilter();
       return;
     }
 
     const related = new Set([focusId, ...getAncestors(focusId), ...getDescendants(focusId)]);
-    activeCrossLinks.forEach(l => {
-      if (l.from === focusId || l.to === focusId) {
-        related.add(l.from);
-        related.add(l.to);
-      }
-    });
+    const adj = crossAdj.get(focusId);
+    if (adj) adj.forEach(nid => related.add(nid));
 
     nodeElements.forEach((el, id) => {
       el.classList.toggle("active", id === focusId);
       el.classList.toggle("dimmed", !related.has(id));
     });
 
-    branchPaths.forEach(p => {
+    for (let i = 0; i < branchPathEls.length; i++) {
+      const p = branchPathEls[i];
       const isRel = related.has(p.dataset.from) && related.has(p.dataset.to);
       p.classList.toggle("highlight", isRel);
       p.classList.toggle("dimmed", !isRel);
-    });
+    }
 
-    crossPaths.forEach(p => {
+    for (let i = 0; i < crossPathEls.length; i++) {
+      const p = crossPathEls[i];
       const isRel = p.dataset.from === focusId || p.dataset.to === focusId;
       p.classList.toggle("highlight", isRel);
       p.classList.toggle("dimmed", !isRel);
-    });
+    }
 
-    crossLabels.forEach(g => {
+    for (let i = 0; i < crossLabelEls.length; i++) {
+      const g = crossLabelEls[i];
       const isRel = g.dataset.from === focusId || g.dataset.to === focusId;
       g.classList.toggle("highlight", isRel);
       g.classList.toggle("dimmed", !isRel);
-    });
+    }
+    if (timelineConnPathEl) {
+      const isRel = focusId === "time_delegation" || focusId === "tl_00001_he";
+      timelineConnPathEl.classList.toggle("highlight", isRel);
+      timelineConnPathEl.classList.toggle("dimmed", !isRel);
+    }
   }
 
   // =========================================================================
@@ -2973,9 +3204,9 @@ struct EntityStore {
     return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   }
 
-  function showPopover(id, isPinned) {
+  function showPopover(id, isPinned, anchorEl = null) {
     const node = nodeMap.get(id);
-    const el = nodeElements.get(id);
+    const el = anchorEl || nodeElements.get(id);
     if (!node || !el) return;
 
     const st = STATUS_META[node.status] || STATUS_META.proposed;
@@ -3077,13 +3308,26 @@ struct EntityStore {
   });
 
   // =========================================================================
-  // 7. PAN / ZOOM / FIT
+  // 7. PAN / ZOOM / FIT (GPU-composited + rAF coalesced)
   // =========================================================================
   function applyTransform() {
-    stage.style.transform = `translate(${cam.x}px, ${cam.y}px) scale(${cam.scale})`;
-    const bgSize = 24 * cam.scale;
-    viewport.style.backgroundSize = `${bgSize}px ${bgSize}px`;
-    viewport.style.backgroundPosition = `${cam.x}px ${cam.y}px`;
+    rafTransformId = 0;
+    stage.style.transform = `translate3d(${cam.x}px, ${cam.y}px, 0) scale(${cam.scale})`;
+    const bgSize = (24 * cam.scale).toFixed(2);
+    const bgX = Math.round(cam.x);
+    const bgY = Math.round(cam.y);
+    const bgKey = `${bgSize}|${bgX}|${bgY}`;
+    if (bgKey !== lastBgKey) {
+      lastBgKey = bgKey;
+      viewport.style.backgroundSize = `${bgSize}px ${bgSize}px`;
+      viewport.style.backgroundPosition = `${bgX}px ${bgY}px`;
+    }
+  }
+
+  function scheduleTransform() {
+    if (!rafTransformId) {
+      rafTransformId = requestAnimationFrame(applyTransform);
+    }
   }
 
   function fitToScreen() {
@@ -3112,7 +3356,7 @@ struct EntityStore {
   }
 
   viewport.addEventListener("mousedown", (e) => {
-    if (e.target.closest(".node") || e.target.closest("#popover")) return;
+    if (e.target.closest(".node") || e.target.closest("#popover") || e.target.closest(".timeline-stop")) return;
     isPanning = true;
     panStart = { x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y };
     viewport.classList.add("panning");
@@ -3128,7 +3372,7 @@ struct EntityStore {
     if (!isPanning) return;
     cam.x = panStart.cx + (e.clientX - panStart.x);
     cam.y = panStart.cy + (e.clientY - panStart.y);
-    applyTransform();
+    scheduleTransform();
   });
 
   window.addEventListener("mouseup", () => {
@@ -3145,15 +3389,39 @@ struct EntityStore {
     cam.x = e.clientX - (e.clientX - cam.x) * ratio;
     cam.y = e.clientY - (e.clientY - cam.y) * ratio;
     cam.scale = next;
-    applyTransform();
+    scheduleTransform();
   }, { passive: false });
 
   window.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && pinnedId) {
-      if (nodeElements.has(pinnedId)) nodeElements.get(pinnedId).classList.remove("pinned");
-      pinnedId = null;
-      hidePopover();
-      applyHighlight(null);
+    const tag = (e.target && e.target.tagName) || "";
+    const inInput = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
+    if (e.key === "Escape") {
+      if (inInput) {
+        e.target.blur();
+      } else if (pinnedId) {
+        if (nodeElements.has(pinnedId)) nodeElements.get(pinnedId).classList.remove("pinned");
+        pinnedId = null;
+        hidePopover();
+        applyHighlight(null);
+      }
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+      e.preventDefault();
+      searchInput.focus();
+      searchInput.select();
+      return;
+    }
+    if (inInput) return;
+    if (e.key === "/") {
+      e.preventDefault();
+      searchInput.focus();
+    } else if (e.key === "0" || e.key.toLowerCase() === "f") {
+      fitToScreen();
+    } else if (e.key === "+" || e.key === "=") {
+      document.getElementById("btn-zoom-in").click();
+    } else if (e.key === "-") {
+      document.getElementById("btn-zoom-out").click();
     }
   });
 
@@ -3195,7 +3463,9 @@ struct EntityStore {
   crossBtn.addEventListener("click", () => {
     showCrossLinks = !showCrossLinks;
     crossBtn.classList.toggle("toggle-on", showCrossLinks);
-    render(false);
+    if (crossLinksLayer) {
+      crossLinksLayer.style.display = showCrossLinks ? "" : "none";
+    }
   });
 
   document.getElementById("btn-fit").addEventListener("click", fitToScreen);
@@ -3206,7 +3476,7 @@ struct EntityStore {
     cam.x = cx - (cx - cam.x) * ratio;
     cam.y = cy - (cy - cam.y) * ratio;
     cam.scale = next;
-    applyTransform();
+    scheduleTransform();
   });
   document.getElementById("btn-zoom-out").addEventListener("click", () => {
     const cx = window.innerWidth / 2, cy = window.innerHeight / 2;
@@ -3215,7 +3485,7 @@ struct EntityStore {
     cam.x = cx - (cx - cam.x) * ratio;
     cam.y = cy - (cy - cam.y) * ratio;
     cam.scale = next;
-    applyTransform();
+    scheduleTransform();
   });
 
   document.getElementById("btn-expand").addEventListener("click", () => {
@@ -3232,33 +3502,59 @@ struct EntityStore {
     render(true);
   });
 
+  function focusSearchHit(id) {
+    if (!id) return;
+    if (nodePos.has(id)) {
+      const p = nodePos.get(id);
+      cam.x = window.innerWidth / 2 - p.x * cam.scale;
+      cam.y = window.innerHeight / 2 - p.y * cam.scale;
+      applyTransform();
+    } else if (timelineStripEl && nodeElements.has(id)) {
+      const bounds = nodePos.get("__timeline_strip_bounds__");
+      if (bounds) {
+        cam.x = window.innerWidth / 2 - bounds.x * cam.scale;
+        cam.y = window.innerHeight / 2 - bounds.y * cam.scale;
+        applyTransform();
+      }
+    }
+    applyHighlight(id);
+  }
+
   searchInput.addEventListener("input", () => {
     const q = searchInput.value.trim().toLowerCase();
     nodeElements.forEach(el => el.classList.remove("search-hit"));
+    searchMatches = [];
+    searchMatchIdx = -1;
     if (!q) {
       applyHighlight(pinnedId || hoveredId);
       return;
     }
-    let firstHit = null;
-    nodeMap.forEach((n, id) => {
-      const hay = `${n.title} ${n.tag || ""} ${n.summary || ""} ${(n.bullets || []).join(" ")}`.toLowerCase();
+    searchIndex.forEach((hay, id) => {
       if (hay.includes(q) && nodeElements.has(id)) {
-        const el = nodeElements.get(id);
-        el.classList.add("search-hit");
-        if (!firstHit) firstHit = id;
+        nodeElements.get(id).classList.add("search-hit");
+        searchMatches.push(id);
       }
     });
-    if (firstHit && nodePos.has(firstHit)) {
-      const p = nodePos.get(firstHit);
-      cam.x = window.innerWidth / 2 - p.x * cam.scale;
-      cam.y = window.innerHeight / 2 - p.y * cam.scale;
-      applyTransform();
-      applyHighlight(firstHit);
+    if (searchMatches.length > 0) {
+      searchMatchIdx = 0;
+      focusSearchHit(searchMatches[0]);
     }
   });
 
+  searchInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && searchMatches.length > 0) {
+      e.preventDefault();
+      searchMatchIdx = (searchMatchIdx + (e.shiftKey ? -1 : 1) + searchMatches.length) % searchMatches.length;
+      focusSearchHit(searchMatches[searchMatchIdx]);
+    }
+  });
+
+  let resizeTimer = 0;
   window.addEventListener("resize", () => {
-    if (!pinnedId) fitToScreen();
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      if (!pinnedId) fitToScreen();
+    }, 100);
   });
 
   // Initial render
