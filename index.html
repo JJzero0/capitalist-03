@@ -2332,6 +2332,43 @@ struct EntityStore {
         parentId: null,
         accent: "#f59e0b"
       });
+
+      // Curved connector arrow from TIME & Delegation right edge down to 00001 HE
+      const tdPos = nodePos.get("time_delegation");
+      if (tdPos) {
+        if (!svg.querySelector("#arrow-f59e0b")) {
+          const am = document.createElementNS("http://www.w3.org/2000/svg", "marker");
+          am.setAttribute("id", "arrow-f59e0b");
+          am.setAttribute("viewBox", "0 0 10 10");
+          am.setAttribute("refX", "9");
+          am.setAttribute("refY", "5");
+          am.setAttribute("markerWidth", "7");
+          am.setAttribute("markerHeight", "7");
+          am.setAttribute("orient", "auto-start-reverse");
+          const ap = document.createElementNS("http://www.w3.org/2000/svg", "path");
+          ap.setAttribute("d", "M 0 1 L 10 5 L 0 9 z");
+          ap.setAttribute("fill", "#f59e0b");
+          am.appendChild(ap);
+          defs.appendChild(am);
+        }
+        const ax1 = tdPos.x + tdPos.w / 2;
+        const ay1 = tdPos.y;
+        const axisLeft = stripX + 26 + 18;
+        const axisW = stripW - (26 + 18) * 2;
+        const ax2 = axisLeft + axisW * 0.16;
+        const ay2 = stripY + 16 + 31 + 38 - 14;
+        const bendX = Math.max(ax1 + 34, ax2 + 42);
+        const conn = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        conn.setAttribute("d", `M ${ax1} ${ay1} C ${bendX} ${ay1}, ${bendX} ${ay2 - 48}, ${ax2} ${ay2}`);
+        conn.setAttribute("fill", "none");
+        conn.setAttribute("stroke", "#f59e0b");
+        conn.setAttribute("stroke-width", "2.1");
+        conn.setAttribute("stroke-opacity", "0.85");
+        conn.setAttribute("stroke-dasharray", "6 5");
+        conn.setAttribute("marker-end", "url(#arrow-f59e0b)");
+        conn.setAttribute("class", "edge-cross ver-v5");
+        svg.appendChild(conn);
+      }
     }
 
     // Banners for Sketch Comparison mode
