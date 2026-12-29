@@ -1,8 +1,8 @@
 extends Control
 
-const PortraitCatalog := preload("res://UI/Components/Portrait/PortraitCatalog.gd")
 const CharacterPresetStore := preload("res://UI/Components/Portrait/CharacterPresetStore.gd")
 const CharacterAppearanceStore := preload("res://UI/Components/Portrait/CharacterAppearanceStore.gd")
+const CapitalRangeSliderScript := preload("res://UI/Components/Portrait/CapitalRangeSlider.gd")
 
 signal mode_state_changed(has_character: bool, godseye_enabled: bool)
 
@@ -75,14 +75,21 @@ var _fertility_index: float = 0.85
 var _non_post_op_fertility: float = 0.85
 var _current_character_name: String = ""
 var _age_years: int = 25
-var _balance_cents: int = 0
+var _capital_mode: String = "random" # "random" (100..1) or "range"
+var _capital_high: int = 100         # left handle (richest, 1..100)
+var _capital_low: int = 1            # right handle (poorest, 1..100)
 
 # UI bindings
 var _field_widgets: Dictionary = {}
 var _meta_name_edit: LineEdit
 var _meta_age_spin: SpinBox
-var _meta_balance_edit: LineEdit
-var _meta_balance_hint: Label
+var _cap_random_btn: Button
+var _cap_tier_btns: Dictionary = {}
+var _cap_slider: Control
+var _cap_range_label: Label
+var _cap_odds_label: Label
+var _cap_roll_btn: Button
+var _cap_roll_result_label: Label
 var _bio_sex_opt: OptionButton
 var _bio_sex_lock_btn: Button
 var _modern_era_check: CheckButton
@@ -101,6 +108,9 @@ var _save_meta_overwrite_check: CheckBox
 var _load_meta_dialog: ConfirmationDialog
 var _load_meta_list: ItemList
 var _delete_meta_btn: Button
+var _confirm_delete_meta_dialog: ConfirmationDialog
+var _pending_delete_meta_path: String = ""
+var _pending_delete_meta_name: String = ""
 
 var _save_app_dialog: ConfirmationDialog
 var _save_app_name_edit: LineEdit
@@ -108,6 +118,9 @@ var _save_app_overwrite_check: CheckBox
 var _load_app_dialog: ConfirmationDialog
 var _load_app_list: ItemList
 var _delete_app_btn: Button
+var _confirm_delete_app_dialog: ConfirmationDialog
+var _pending_delete_app_path: String = ""
+var _pending_delete_app_name: String = ""
 
 
 func _ready() -> void:
@@ -357,44 +370,112 @@ func _build_metadata_controls() -> void:
 	)
 	age_row.add_child(_meta_age_spin)
 
-	# Money Balance (exact integer cents stored internally; UI accepts $ + dot/comma decimals)
-	var bal_row := HBoxContainer.new()
-	bal_row.add_theme_constant_override("separation", 6)
-	metadata_vbox.add_child(bal_row)
+	metadata_vbox.add_child(HSeparator.new())
+	_add_section_header(metadata_vbox, "STARTING CAPITAL  (Scale-Free · 100→1)")
 
-	var bal_lbl := Label.new()
-	bal_lbl.text = "Balance"
-	bal_lbl.custom_minimum_size = Vector2(60, 0)
-	bal_row.add_child(bal_lbl)
-
-	_meta_balance_edit = LineEdit.new()
-	_meta_balance_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_meta_balance_edit.placeholder_text = "$0.00"
-	_meta_balance_edit.text = _format_cents(_balance_cents)
-	_meta_balance_edit.tooltip_text = "Starting money balance (stored as exact integer cents). Accepts optional $, dot or comma decimals."
-	_meta_balance_edit.text_submitted.connect(func(_t: String): _commit_balance_input())
-	_meta_balance_edit.focus_exited.connect(_commit_balance_input)
-	_meta_balance_edit.text_changed.connect(func(t: String):
+	_cap_random_btn = Button.new()
+	_cap_random_btn.text = "Fully Random  (Real Population Odds)"
+	_cap_random_btn.toggle_mode = true
+	_cap_random_btn.button_pressed = true
+	_cap_random_btn.custom_minimum_size = Vector2(0, 30)
+	_cap_random_btn.tooltip_text = "Selects full 100–1 range and all 4 tiers. Rolling samples by real population weights."
+	_cap_random_btn.toggled.connect(func(pressed: bool):
 		if _syncing_ui:
 			return
-		var parsed := _parse_dollars_to_cents(t)
-		if parsed.get("ok", false):
-			_balance_cents = int(parsed["cents"])
-			if _meta_balance_hint:
-				_meta_balance_hint.text = "Stored: %s (%d cents)" % [_format_cents(_balance_cents), _balance_cents]
-				_meta_balance_hint.add_theme_color_override("font_color", Color(0.55, 0.78, 0.65, 1.0))
-			_update_recap_only()
-		elif _meta_balance_hint:
-			_meta_balance_hint.text = str(parsed.get("error", "Invalid amount"))
-			_meta_balance_hint.add_theme_color_override("font_color", Color(0.95, 0.50, 0.45, 1.0))
+		if pressed:
+			_capital_mode = "random"
+			_capital_high = 100
+			_capital_low = 1
+		else:
+			_capital_mode = "range"
+		_update_capital_ui()
 	)
-	bal_row.add_child(_meta_balance_edit)
+	metadata_vbox.add_child(_cap_random_btn)
 
-	_meta_balance_hint = Label.new()
-	_meta_balance_hint.text = "Stored: %s (%d cents)" % [_format_cents(_balance_cents), _balance_cents]
-	_meta_balance_hint.add_theme_color_override("font_color", Color(0.92, 0.88, 0.80, 1.0))
-	_meta_balance_hint.add_theme_font_size_override("font_size", 10)
-	metadata_vbox.add_child(_meta_balance_hint)
+	var tier_row := HBoxContainer.new()
+	tier_row.add_theme_constant_override("separation", 4)
+	metadata_vbox.add_child(tier_row)
+
+	_cap_tier_btns.clear()
+	for td in CapitalRangeSliderScript.TIER_DEFS:
+		var tid: String = str(td["id"])
+		var btn := Button.new()
+		btn.text = str(td["label"])
+		btn.toggle_mode = true
+		btn.button_pressed = true
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		btn.custom_minimum_size = Vector2(0, 26)
+		btn.add_theme_font_size_override("font_size", 11)
+		btn.tooltip_text = "%s (%d–%d)" % [str(td["label"]), int(td["max"]), int(td["min"])]
+		var col: Color = td["color"]
+		var sb_on := StyleBoxFlat.new()
+		sb_on.bg_color = Color(col.r * 0.45, col.g * 0.45, col.b * 0.45, 0.95)
+		sb_on.border_width_left = 1
+		sb_on.border_width_top = 1
+		sb_on.border_width_right = 1
+		sb_on.border_width_bottom = 1
+		sb_on.border_color = col
+		sb_on.corner_radius_top_left = 4
+		sb_on.corner_radius_top_right = 4
+		sb_on.corner_radius_bottom_right = 4
+		sb_on.corner_radius_bottom_left = 4
+		btn.add_theme_stylebox_override("pressed", sb_on)
+		btn.toggled.connect(func(_p: bool):
+			if _syncing_ui:
+				return
+			_on_capital_tier_toggled(tid)
+		)
+		tier_row.add_child(btn)
+		_cap_tier_btns[tid] = btn
+
+	_cap_slider = CapitalRangeSliderScript.new()
+	_cap_slider.set_range(_capital_high, _capital_low, false)
+	_cap_slider.range_changed.connect(func(new_h: int, new_l: int):
+		if _syncing_ui:
+			return
+		_capital_high = new_h
+		_capital_low = new_l
+		_capital_mode = "random" if (_capital_high == 100 and _capital_low == 1) else "range"
+		_update_capital_ui()
+	)
+	metadata_vbox.add_child(_cap_slider)
+
+	_cap_range_label = Label.new()
+	_cap_range_label.add_theme_color_override("font_color", Color(0.98, 0.95, 0.88, 1.0))
+	_cap_range_label.add_theme_font_size_override("font_size", 11)
+	metadata_vbox.add_child(_cap_range_label)
+
+	_cap_odds_label = Label.new()
+	_cap_odds_label.add_theme_color_override("font_color", Color(0.92, 0.88, 0.80, 1.0))
+	_cap_odds_label.add_theme_font_size_override("font_size", 10)
+	_cap_odds_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	metadata_vbox.add_child(_cap_odds_label)
+
+	var roll_row := HBoxContainer.new()
+	roll_row.add_theme_constant_override("separation", 6)
+	metadata_vbox.add_child(roll_row)
+
+	_cap_roll_btn = Button.new()
+	_cap_roll_btn.text = "Test Roll"
+	_cap_roll_btn.custom_minimum_size = Vector2(84, 24)
+	_cap_roll_btn.pressed.connect(func():
+		var lv: int = CapitalRangeSliderScript.sample_weighted_level(_rng, _capital_high, _capital_low)
+		var usd: float = CapitalRangeSliderScript.level_to_usd_2025(lv)
+		var tname: String = CapitalRangeSliderScript.tier_name_for_level(lv)
+		_cap_roll_result_label.text = "Rolled: %d (%s ≈ %s)" % [lv, tname, CapitalRangeSliderScript.format_short_usd(usd)]
+	)
+	roll_row.add_child(_cap_roll_btn)
+
+	_cap_roll_result_label = Label.new()
+	_cap_roll_result_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_cap_roll_result_label.text = "No negative wealth (>= 0)."
+	_cap_roll_result_label.add_theme_color_override("font_color", Color(0.92, 0.88, 0.80, 1.0))
+	_cap_roll_result_label.add_theme_font_size_override("font_size", 10)
+	_cap_roll_result_label.clip_text = true
+	_cap_roll_result_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	roll_row.add_child(_cap_roll_result_label)
+
+	_update_capital_ui()
 
 	metadata_vbox.add_child(HSeparator.new())
 	_add_section_header(metadata_vbox, "BIOLOGY & ERA  (Reproduction & Transition State)")
@@ -563,6 +644,15 @@ func _build_dialogs() -> void:
 	_load_meta_dialog.confirmed.connect(_on_load_metadata_confirmed)
 	add_child(_load_meta_dialog)
 
+	# Confirm delete Metadata (JSON) dialog
+	_confirm_delete_meta_dialog = ConfirmationDialog.new()
+	_confirm_delete_meta_dialog.title = "Confirm Delete"
+	_confirm_delete_meta_dialog.ok_button_text = "Delete"
+	_confirm_delete_meta_dialog.cancel_button_text = "Cancel"
+	_confirm_delete_meta_dialog.dialog_text = "Are you sure you want to delete this character?"
+	_confirm_delete_meta_dialog.confirmed.connect(_on_delete_metadata_confirmed)
+	add_child(_confirm_delete_meta_dialog)
+
 	# Save Appearance (plain text) dialog
 	_save_app_dialog = ConfirmationDialog.new()
 	_save_app_dialog.title = "Save Appearance File (.txt)"
@@ -608,6 +698,15 @@ func _build_dialogs() -> void:
 	_load_app_dialog.add_child(alv)
 	_load_app_dialog.confirmed.connect(_on_load_appearance_confirmed)
 	add_child(_load_app_dialog)
+
+	# Confirm delete Appearance (.txt) dialog
+	_confirm_delete_app_dialog = ConfirmationDialog.new()
+	_confirm_delete_app_dialog.title = "Confirm Delete"
+	_confirm_delete_app_dialog.ok_button_text = "Delete"
+	_confirm_delete_app_dialog.cancel_button_text = "Cancel"
+	_confirm_delete_app_dialog.dialog_text = "Are you sure you want to delete this appearance file?"
+	_confirm_delete_app_dialog.confirmed.connect(_on_delete_appearance_confirmed)
+	add_child(_confirm_delete_app_dialog)
 
 
 func _add_section_header(parent: VBoxContainer, title: String) -> void:
@@ -864,8 +963,14 @@ func _update_freeze_state() -> void:
 		_meta_name_edit.editable = not char_frozen
 	if _meta_age_spin:
 		_meta_age_spin.editable = not char_frozen
-	if _meta_balance_edit:
-		_meta_balance_edit.editable = not char_frozen
+	if _cap_random_btn:
+		_cap_random_btn.disabled = char_frozen
+	for tid in _cap_tier_btns.keys():
+		(_cap_tier_btns[tid] as Button).disabled = char_frozen
+	if _cap_slider:
+		_cap_slider.set_editable(not char_frozen)
+	if _cap_roll_btn:
+		_cap_roll_btn.disabled = char_frozen
 	if _bio_sex_opt:
 		_bio_sex_opt.disabled = char_frozen
 	if _bio_sex_lock_btn:
@@ -1003,9 +1108,22 @@ func _on_delete_appearance_pressed() -> void:
 	var data: Variant = _load_app_list.get_item_metadata(sel[0])
 	if not (data is Dictionary):
 		return
-	if CharacterAppearanceStore.delete_appearance(str(data.get("_file_path", ""))) == OK:
+	_pending_delete_app_path = str(data.get("_file_path", ""))
+	_pending_delete_app_name = str(data.get("name", "appearance"))
+	if _pending_delete_app_path.is_empty():
+		return
+	_confirm_delete_app_dialog.dialog_text = "Are you sure you want to delete '%s.txt'?\nThis cannot be undone." % _pending_delete_app_name
+	_confirm_delete_app_dialog.popup_centered()
+
+
+func _on_delete_appearance_confirmed() -> void:
+	if _pending_delete_app_path.is_empty():
+		return
+	if CharacterAppearanceStore.delete_appearance(_pending_delete_app_path) == OK:
 		_refresh_appearance_list()
-		_set_status("Deleted appearance file.")
+		_set_status("Deleted appearance '%s.txt'." % _pending_delete_app_name)
+	_pending_delete_app_path = ""
+	_pending_delete_app_name = ""
 
 
 func _apply_appearance_dict(data: Dictionary) -> String:
@@ -1029,7 +1147,9 @@ func get_character_metadata() -> Dictionary:
 	return {
 		"name": _current_character_name if not _current_character_name.is_empty() else "Unnamed",
 		"age_years": _age_years,
-		"balance_cents": _balance_cents,
+		"capital_mode": _capital_mode,
+		"capital_min": _capital_low,
+		"capital_max": _capital_high,
 		"biological_sex": _biological_sex,
 		"modern_era_enabled": _modern_era_enabled,
 		"post_op_transition": _post_op_transition,
@@ -1043,70 +1163,61 @@ func get_character_metadata() -> Dictionary:
 	}
 
 
-static func _format_cents(cents: int) -> String:
-	var neg := cents < 0
-	var abs_c := absi(cents)
-	var dollars := abs_c / 100
-	var rem := abs_c % 100
-	return "%s$%d.%02d" % ["-" if neg else "", dollars, rem]
+func _on_capital_tier_toggled(toggled_id: String) -> void:
+	var new_h := -1
+	var new_l := 101
+	var active_count := 0
+	for td in CapitalRangeSliderScript.TIER_DEFS:
+		var tid: String = str(td["id"])
+		var btn: Button = _cap_tier_btns.get(tid)
+		if btn != null and btn.button_pressed:
+			active_count += 1
+			new_h = maxi(new_h, int(td["max"]))
+			new_l = mini(new_l, int(td["min"]))
+	if active_count == 0:
+		# Never allow an empty range — re-enable the clicked tier alone
+		for td in CapitalRangeSliderScript.TIER_DEFS:
+			if str(td["id"]) == toggled_id:
+				new_h = int(td["max"])
+				new_l = int(td["min"])
+				break
+	_capital_high = clampi(new_h, 1, 100)
+	_capital_low = clampi(new_l, 1, _capital_high)
+	_capital_mode = "random" if (_capital_high == 100 and _capital_low == 1) else "range"
+	_update_capital_ui()
 
 
-static func _parse_dollars_to_cents(raw: String) -> Dictionary:
-	var s := raw.strip_edges().replace(" ", "").replace("$", "")
-	if s.is_empty():
-		return { "ok": true, "cents": 0 }
-	var neg := false
-	if s.begins_with("-"):
-		neg = true
-		s = s.substr(1)
-	elif s.begins_with("+"):
-		s = s.substr(1)
-	if s.is_empty():
-		return { "ok": false, "error": "Enter a number (e.g. $120.50)" }
-
-	var has_dot := s.contains(".")
-	var has_comma := s.contains(",")
-	if has_dot and has_comma:
-		return { "ok": false, "error": "Use only dot or comma as decimal separator" }
-	var norm := s.replace(",", ".")
-	var parts := norm.split(".")
-	if parts.size() > 2:
-		return { "ok": false, "error": "Too many decimal separators" }
-
-	var whole_str := parts[0]
-	var frac_str := parts[1] if parts.size() == 2 else ""
-	if (not whole_str.is_empty() and not whole_str.is_valid_int()) or (not frac_str.is_empty() and not frac_str.is_valid_int()):
-		return { "ok": false, "error": "Digits only (max 2 decimal places)" }
-	if frac_str.length() > 2:
-		return { "ok": false, "error": "Maximum 2 decimal places (cents)" }
-
-	var whole := int(whole_str) if not whole_str.is_empty() else 0
-	var frac := 0
-	if frac_str.length() == 1:
-		frac = int(frac_str) * 10
-	elif frac_str.length() == 2:
-		frac = int(frac_str)
-	if whole > 90000000000000000:
-		return { "ok": false, "error": "Amount exceeds 64-bit cent limit" }
-	var total := whole * 100 + frac
-	if neg:
-		total = -total
-	return { "ok": true, "cents": total }
-
-
-func _commit_balance_input() -> void:
-	if _meta_balance_edit == null or _syncing_ui:
-		return
-	var parsed := _parse_dollars_to_cents(_meta_balance_edit.text)
-	if parsed.get("ok", false):
-		_balance_cents = int(parsed["cents"])
+func _update_capital_ui() -> void:
+	var prev_sync := _syncing_ui
 	_syncing_ui = true
-	_meta_balance_edit.text = _format_cents(_balance_cents)
-	_syncing_ui = false
-	if _meta_balance_hint:
-		_meta_balance_hint.text = "Stored: %s (%d cents)" % [_format_cents(_balance_cents), _balance_cents]
-		_meta_balance_hint.add_theme_color_override("font_color", Color(0.92, 0.88, 0.80, 1.0))
+	var is_full := (_capital_high == 100 and _capital_low == 1)
+	if is_full:
+		_capital_mode = "random"
+	if _cap_random_btn:
+		_cap_random_btn.button_pressed = is_full
+	if _cap_slider:
+		_cap_slider.set_range(_capital_high, _capital_low, false)
+	for td in CapitalRangeSliderScript.TIER_DEFS:
+		var tid: String = str(td["id"])
+		var btn: Button = _cap_tier_btns.get(tid)
+		if btn == null:
+			continue
+		var overlaps := (_capital_high >= int(td["min"])) and (_capital_low <= int(td["max"]))
+		btn.button_pressed = overlaps
+	if _cap_range_label:
+		var hi_usd: String = CapitalRangeSliderScript.format_short_usd(CapitalRangeSliderScript.level_to_usd_2025(_capital_high))
+		var lo_usd: String = CapitalRangeSliderScript.format_short_usd(CapitalRangeSliderScript.level_to_usd_2025(_capital_low))
+		_cap_range_label.text = "Range: %d – %d  (2025 est. %s – %s)" % [_capital_high, _capital_low, hi_usd, lo_usd]
+	if _cap_odds_label:
+		var odds: Dictionary = CapitalRangeSliderScript.tier_odds_in_range(_capital_high, _capital_low)
+		_cap_odds_label.text = "Odds: Bill %s · Mill %s · Mid %s · Poor %s" % [
+			CapitalRangeSliderScript.format_prob(float(odds.get("billionaire", 0.0))),
+			CapitalRangeSliderScript.format_prob(float(odds.get("millionaire", 0.0))),
+			CapitalRangeSliderScript.format_prob(float(odds.get("middle", 0.0))),
+			CapitalRangeSliderScript.format_prob(float(odds.get("poor", 0.0))),
+		]
 	_update_recap_only()
+	_syncing_ui = prev_sync
 
 
 func _on_save_metadata_pressed() -> void:
@@ -1182,15 +1293,32 @@ func _on_delete_metadata_pressed() -> void:
 	var p: Variant = _load_meta_list.get_item_metadata(sel[0])
 	if not (p is Dictionary):
 		return
-	if CharacterPresetStore.delete_preset(str(p.get("_file_path", ""))) == OK:
+	_pending_delete_meta_path = str(p.get("_file_path", ""))
+	_pending_delete_meta_name = str(p.get("name", "Unnamed"))
+	if _pending_delete_meta_path.is_empty():
+		return
+	_confirm_delete_meta_dialog.dialog_text = "Are you sure you want to delete '%s'?\nThis cannot be undone." % _pending_delete_meta_name
+	_confirm_delete_meta_dialog.popup_centered()
+
+
+func _on_delete_metadata_confirmed() -> void:
+	if _pending_delete_meta_path.is_empty():
+		return
+	if CharacterPresetStore.delete_preset(_pending_delete_meta_path) == OK:
 		_refresh_load_list()
-		_set_status("Deleted saved character.")
+		_set_status("Deleted saved character '%s'." % _pending_delete_meta_name)
+	_pending_delete_meta_path = ""
+	_pending_delete_meta_name = ""
 
 
 func apply_preset_dict(p: Dictionary) -> String:
 	_current_character_name = str(p.get("name", ""))
 	_age_years = clampi(int(p.get("age_years", 25)), 0, 150)
-	_balance_cents = int(p.get("balance_cents", 0))
+	var c_max := clampi(int(p.get("capital_max", 100)), 1, 100)
+	var c_min := clampi(int(p.get("capital_min", 1)), 1, 100)
+	_capital_high = maxi(c_max, c_min)
+	_capital_low = mini(c_max, c_min)
+	_capital_mode = "random" if (_capital_high == 100 and _capital_low == 1) else str(p.get("capital_mode", "range"))
 	var sex_raw := str(p.get("biological_sex", "male")).to_lower()
 	_biological_sex = "female" if sex_raw == "female" else "male"
 	_post_op_transition = bool(p.get("post_op_transition", false))
@@ -1235,10 +1363,7 @@ func _update_biology_ui() -> void:
 		_meta_name_edit.text = _current_character_name
 	if _meta_age_spin:
 		_meta_age_spin.value = _age_years
-	if _meta_balance_edit:
-		_meta_balance_edit.text = _format_cents(_balance_cents)
-	if _meta_balance_hint:
-		_meta_balance_hint.text = "Stored: %s (%d cents)" % [_format_cents(_balance_cents), _balance_cents]
+	_update_capital_ui()
 	_bio_sex_opt.select(1 if _biological_sex == "female" else 0)
 	_modern_era_check.button_pressed = _modern_era_enabled
 	_post_op_check.disabled = (not _has_character) or (not _modern_era_enabled)
@@ -1278,9 +1403,10 @@ func _update_recap_only() -> void:
 	var post_short := "Yes" if _post_op_transition else "No"
 	var fert_short := "0.00" if eff_fert <= 0.0 else ("%.2f" % eff_fert)
 	var era_short := "Modern" if _modern_era_enabled else "Pre-Mod"
+	var cap_line := "Cap: Random (100–1)" if (_capital_high == 100 and _capital_low == 1) else ("Cap: %d–%d" % [_capital_high, _capital_low])
 	var lines: PackedStringArray = [
 		"Age: %d" % _age_years,
-		_format_cents(_balance_cents),
+		cap_line,
 		"Bio-Sex: %s" % sex_short,
 		"Fert: %s" % fert_short,
 		"Post-Op: %s" % post_short,

@@ -29,10 +29,10 @@ var orbital_period_days: float = 365.25636
 var orbital_eccentricity: float = 0.0167
 var is_tidally_locked: bool = false
 
-var starting_date_str: String = "30/01/00025"
-var starting_day: int = 30
+var starting_date_str: String = "01/01/12025"
+var starting_day: int = 1
 var starting_month: int = 1
-var starting_year: int = 25
+var starting_year: int = 12025
 
 # Pending save file to load on scene transition
 var pending_load_save_path: String = ""

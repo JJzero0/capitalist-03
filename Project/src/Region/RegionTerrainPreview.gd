@@ -54,7 +54,6 @@ static func sample_elevation_color(h: float, sea_lvl: float) -> Color:
 			return COLOR_LAND_ALPINE.lerp(COLOR_LAND_SNOW, t)
 
 var source: Node
-var planet_node: Node = null
 var region_index := -1
 var terrain := MeshInstance3D.new()
 var rivers_mesh_node := Node3D.new()
@@ -96,7 +95,7 @@ var move_right := false
 
 func _ready() -> void:
 	title = "Activated region terrain"
-	size = Vector2i(1100, 760)
+	size = Vector2i(1420, 900)
 	close_requested.connect(queue_free)
 	focus_exited.connect(func(): dragging = false; move_forward = false; move_backward = false; move_left = false; move_right = false)
 
@@ -226,16 +225,14 @@ func _ready() -> void:
 	call_deferred("rebuild", height.value)
 
 func _get_river_portals() -> Array:
-	if is_instance_valid(planet_node) and current_triangle_id >= 0 and planet_node.has_method("get_region_river_portals"):
-		var raw = planet_node.call("get_region_river_portals", current_triangle_id, 4)
-		if raw is Array:
-			return raw
+	# Portals are baked onto RegionData in the C++ backend at region activation time;
+	# resolve_region_portals() in session_main.cpp reads them regardless of whether GlobeWindow is open.
 	return []
 
 func rebuild(height_range: float, _portal_retry: bool = false) -> void:
 	current_height_range = height_range
 	if not is_instance_valid(source):
-		status.text = "Globe closed; reopen preview from an active globe."
+		status.text = "Session backend unavailable."
 		choose_base_edge_btn.visible = false
 		base_edge_val_label.visible = false
 		status_suffix.text = ""
@@ -257,13 +254,9 @@ func rebuild(height_range: float, _portal_retry: bool = false) -> void:
 		status_suffix.text = ""
 		return
 
-	# On the very first load current_triangle_id wasn't known yet; re-bake once if neighbor portals exist
 	var loaded_tri_id := int(data.get("triangle_id", -1))
-	if not _portal_retry and using_eroded and current_triangle_id < 0 and loaded_tri_id >= 0:
+	if current_triangle_id < 0 and loaded_tri_id >= 0:
 		current_triangle_id = loaded_tri_id
-		if not _get_river_portals().is_empty():
-			rebuild(height_range, true)
-			return
 
 	var vertices: PackedVector3Array = data.vertices
 	var indices: PackedInt32Array = data.indices
@@ -712,7 +705,6 @@ func open_city_view(tile_id: int) -> void:
 
 	var city_view := CITY_TERRAIN_VIEW.new()
 	city_view.source = source
-	city_view.planet_node = planet_node
 	city_view.region_index = region_index
 	city_view.tile_id = tile_id
 	city_view.erosion_strength = erosion_strength if show_erosion else 0.0

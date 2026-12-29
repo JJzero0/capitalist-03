@@ -122,7 +122,7 @@ horizontal_alignment = 1
 layout_mode = 2
 theme_override_colors/font_color = Color(0.84, 0.82, 0.76, 0.85)
 theme_override_font_sizes/font_size = 11
-text = "Version 0.0.6.1"
+text = "Version 0.0.6.2"
 horizontal_alignment = 1
 
 [node name="MenuButtons" type="VBoxContainer" parent="CenterBox" unique_id=1622662993]
@@ -210,19 +210,13 @@ theme_override_styles/tab_unselected = SubResource("StyleBoxFlat_tab_unselected"
 tab_alignment = 0
 current_tab = 0
 
-[node name="YOU" parent="NewGameSettingsModal/Margin/VB/SettingsTabs" instance=ExtResource("2_chareditor")]
-unique_name_in_owner = true
-layout_mode = 2
-metadata/_tab_index = 0
-
 [node name="World & Date" type="MarginContainer" parent="NewGameSettingsModal/Margin/VB/SettingsTabs"]
-visible = false
 layout_mode = 2
 theme_override_constants/margin_left = 14
 theme_override_constants/margin_top = 14
 theme_override_constants/margin_right = 14
 theme_override_constants/margin_bottom = 14
-metadata/_tab_index = 1
+metadata/_tab_index = 0
 
 [node name="WorldVB" type="VBoxContainer" parent="NewGameSettingsModal/Margin/VB/SettingsTabs/World & Date"]
 custom_minimum_size = Vector2(620, 0)
@@ -307,21 +301,27 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 36)
 layout_mode = 2
 theme_override_font_sizes/font_size = 15
-text = "30/01/00025"
+text = "01/01/12025"
 placeholder_text = "DD/MM/YYYY"
 
 [node name="DateNoteLabel" type="Label" parent="NewGameSettingsModal/Margin/VB/SettingsTabs/World & Date/WorldVB/DateCard/M/DateVB" unique_id=312410110]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.82, 0.78, 0.7, 1)
 theme_override_font_sizes/font_size = 11
-text = "Civil Gregorian calendar format (day/month/year). Supports 5-digit Holocene years."
+text = "Holocene calendar (DD/MM/YYYY). Year 12025 HE = 2025 CE; 00025 HE = ~9975 BCE."
 
 [node name="DateValidationLabel" type="Label" parent="NewGameSettingsModal/Margin/VB/SettingsTabs/World & Date/WorldVB/DateCard/M/DateVB" unique_id=1908257363]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_colors/font_color = Color(0.35, 0.95, 0.55, 1)
 theme_override_font_sizes/font_size = 13
-text = "✔ Valid Date: January 30, 00025"
+text = "✔ Valid Date: January 1, 12025"
+
+[node name="YOU" parent="NewGameSettingsModal/Margin/VB/SettingsTabs" instance=ExtResource("2_chareditor")]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+metadata/_tab_index = 1
 
 [node name="ModalButtons" type="HBoxContainer" parent="NewGameSettingsModal/Margin/VB" unique_id=1735882647]
 layout_mode = 2

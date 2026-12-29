@@ -478,7 +478,6 @@ func open_region_view(region_index: int) -> void:
 	var preview := REGION_TERRAIN_PREVIEW.new()
 	preview.source = session
 	preview.region_index = region_index
-	preview.planet_node = planet_node
 	session.add_child(preview)
 	preview.popup_centered()
 

@@ -73,6 +73,7 @@ int activate_region_candidate(const RegionCandidate& candidate);
 int activate_selected_region_candidate();
 
 const std::vector<RegionData>& active_regions();
+void set_region_river_portals(int region_index, const std::vector<SavedRiverPortal>& portals);
 void clear_active_regions();
 std::shared_ptr<const PlanetData> current_planet_data();
 // Height callback receives equirectangular UVs. Empty/invalid input fails closed.

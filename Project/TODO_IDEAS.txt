@@ -225,3 +225,23 @@ Added: 2026-12-28
   can freely **take over / possess any NPC's life** (switch active character directly).
   - Distinct from the 4 difficulty tiers (playing a fixed starting wealth/life) and from
     `Superman` mode (playing an immortal, unbounded in-world character).
+
+
+Deferred / Planned Milestone: v0.0.7 — GODSEYE Macro Globe Simulation (Per-Triangle, Self-Playing)
+Added: 2026-12-29
+
+- Goal: A slow, grounded, globe-only "self-playing" simulation in `GODSEYE` Observer mode
+  (not touching inside regions or 10 m City lots yet) that **emergently reproduces**
+  realistic long-run demographics (e.g., ~4M -> ~10-15M -> ~20M -> ~50-120M over thousands
+  of years) from simulation rules rather than scripted historical timelines.
+- Scope (strictly **per L2 globe triangle**, building on `GlobeNavGraph.h` + river skeletons):
+  - Rough climate / seasonality per triangle (latitude, elevation, land/water, river access).
+  - Carrying capacity & population concentration per triangle (foraging -> early farming ->
+    irrigation/storage -> density growth, capped by worst-year shocks/famine & disease).
+  - Migration & diffusion across the 12-neighbor nav graph (coastlines, rivers, fertile valleys,
+    mountain/ocean barriers).
+  - Early conflict / friction / war hotspots where populations press against carrying capacity
+    or fertile borders.
+  - Designed to work on **Earth first** and generalize later to custom planets.
+- Pace: build slowly, one small piece at a time (e.g. carrying capacity -> step/tick ->
+  overlay visualization on the Globe -> migration -> conflict/tech drift).

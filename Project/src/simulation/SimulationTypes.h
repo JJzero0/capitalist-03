@@ -365,6 +365,15 @@ namespace capitalist
 	};
 
 	// Center-origin orthographic frame. Axes are unit vectors; all distances are km.
+	struct SavedRiverPortal
+	{
+		int edge_index = 0;       // 0=AB, 1=BC, 2=CA in region's vertex order
+		double t = 0.5;           // 0..1 along edge
+		bool is_incoming = false; // true = enters region; false = exits region
+		std::uint32_t flow = 1;   // upstream global triangle count
+		int tier = 1;             // 1=Creek, 2=River, 3=Major River
+	};
+
 	struct RegionData
 	{
 		std::shared_ptr<const PlanetData> planet;
@@ -389,6 +398,10 @@ namespace capitalist
 		double average_bump_height = 0.0;
 
 		std::vector<RegionHeightSample> height_samples;
+
+		// Baked border river portals captured at region activation (independent of Globe window lifetime)
+		bool river_portals_baked = false;
+		std::vector<SavedRiverPortal> river_portals;
 
 		// Base edge: -1 = unchosen, 0 = AB, 1 = BC, 2 = CA
 		int base_edge_index = -1;

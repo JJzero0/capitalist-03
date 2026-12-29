@@ -153,11 +153,14 @@ func set_character(preset: Dictionary) -> void:
 	if post_op:
 		parts.append("Post-Op")
 	var meta := " · ".join(parts)
-	if preset.has("balance_cents"):
-		var cents := int(preset.get("balance_cents", 0))
-		var neg := cents < 0
-		var abs_c := absi(cents)
-		meta += "\n%s$%d.%02d" % ["-" if neg else "", abs_c / 100, abs_c % 100]
+	if preset.has("capital_min") and preset.has("capital_max"):
+		var ch := clampi(maxi(int(preset.get("capital_max", 100)), int(preset.get("capital_min", 1))), 1, 100)
+		var cl := clampi(mini(int(preset.get("capital_max", 100)), int(preset.get("capital_min", 1))), 1, 100)
+		meta += ("\nCap: Random (100–1)" if (ch == 100 and cl == 1) else ("\nCap: %d–%d" % [ch, cl]))
+	elif preset.has("balance_cents"):
+		var cents := maxi(0, int(preset.get("balance_cents", 0)))
+		@warning_ignore("integer_division")
+		meta += "\n$%d.%02d" % [cents / 100, cents % 100]
 	meta_label.text = meta
 	meta_label.tooltip_text = meta
 

@@ -357,8 +357,8 @@ void open_globe_window()
 	root_node->add_child(window);
 
 	window->set_title("Globe");
-	window->set_size(Vector2i(900, 600));
-	window->set_position(Vector2i(340 + globe_spawn_count * 32, 120 + globe_spawn_count * 32));
+	window->set_size(Vector2i(1420, 900));
+	window->set_position(Vector2i(215 + globe_spawn_count * 24, 52 + globe_spawn_count * 24));
 	window->popup();
 
 	globe_spawn_count += 1;
@@ -600,6 +600,29 @@ std::vector<capitalist::RegionRiverPortal> parse_river_portals(Array raw_portals
 	return portals;
 }
 
+std::vector<capitalist::RegionRiverPortal> resolve_region_portals(
+	const capitalist::RegionData& region,
+	Array raw_portals)
+{
+	if (region.river_portals_baked)
+	{
+		std::vector<capitalist::RegionRiverPortal> out;
+		out.reserve(region.river_portals.size());
+		for (const auto& sp : region.river_portals)
+		{
+			capitalist::RegionRiverPortal p;
+			p.edge_index = sp.edge_index;
+			p.t = sp.t;
+			p.is_incoming = sp.is_incoming;
+			p.flow = sp.flow;
+			p.tier = sp.tier;
+			out.push_back(p);
+		}
+		return out;
+	}
+	return parse_river_portals(raw_portals);
+}
+
 std::uint64_t hash_eroded_field_key(
 	const capitalist::RegionData& region,
 	double height_range_m,
@@ -657,7 +680,7 @@ Dictionary get_region_terrain_eroded(int region_index, double height_range_m, Ar
 	}
 
 	const capitalist::RegionData& region = sim.world.regions[static_cast<std::size_t>(region_index)];
-	const auto portals = parse_river_portals(raw_portals);
+	const auto portals = resolve_region_portals(region, raw_portals);
 	const auto& field = get_or_build_eroded_field(region_index, region, height_range_m, portals, erosion_strength);
 	if (!field.valid)
 	{
@@ -769,7 +792,7 @@ Array get_region_rivers_seated(int region_index, double height_range_m, Array ra
 		return result;
 	}
 	const capitalist::RegionData& region = sim.world.regions[static_cast<std::size_t>(region_index)];
-	const auto portals = parse_river_portals(raw_portals);
+	const auto portals = resolve_region_portals(region, raw_portals);
 	const auto& field = get_or_build_eroded_field(region_index, region, height_range_m, portals, erosion_strength);
 	const auto polylines = capitalist::build_region_rivers(region, height_range_m, portals);
 	for (const auto& poly : polylines)
@@ -805,21 +828,7 @@ Array get_region_rivers(int region_index, double height_range_m, Array raw_porta
 	}
 
 	const capitalist::RegionData& region = sim.world.regions[static_cast<std::size_t>(region_index)];
-	std::vector<capitalist::RegionRiverPortal> portals;
-	portals.reserve(static_cast<std::size_t>(raw_portals.size()));
-	for (int64_t i = 0; i < raw_portals.size(); ++i)
-	{
-		Variant item = raw_portals[i];
-		if (item.get_type() != Variant::DICTIONARY) continue;
-		Dictionary d = item;
-		capitalist::RegionRiverPortal p;
-		p.edge_index = static_cast<int>(int64_t(d.get("edge_index", 0)));
-		p.t = static_cast<double>(d.get("t", 0.5));
-		p.is_incoming = static_cast<bool>(d.get("is_incoming", false));
-		p.flow = static_cast<uint32_t>(std::max<int64_t>(1, int64_t(d.get("flow", 1))));
-		p.tier = static_cast<int>(int64_t(d.get("tier", 1)));
-		portals.push_back(p);
-	}
+	const auto portals = resolve_region_portals(region, raw_portals);
 
 	const auto polylines = capitalist::build_region_rivers(region, height_range_m, portals);
 	for (const auto& poly : polylines)
@@ -1101,7 +1110,7 @@ Dictionary get_city_tile_10m_data(int region_index, int tile_id, double height_r
 		sim.generate_region_city_tiles(static_cast<std::size_t>(region_index), height_range_m);
 	}
 
-	const auto portals = parse_river_portals(raw_portals);
+	const auto portals = resolve_region_portals(region, raw_portals);
 	const auto& field = get_or_build_eroded_field(region_index, region, height_range_m, portals, erosion_strength);
 	if (!field.valid)
 	{

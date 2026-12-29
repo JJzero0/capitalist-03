@@ -155,7 +155,7 @@ func _update_start_button_state() -> void:
 
 func _on_new_game_pressed() -> void:
 	_populate_planet_configs()
-	starting_date_input.text = "30/01/00025"
+	starting_date_input.text = "01/01/12025"
 	_validate_current_date()
 	_update_mode_summary()
 	settings_tabs.current_tab = 0

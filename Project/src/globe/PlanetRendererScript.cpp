@@ -1365,6 +1365,31 @@ void OnDestroy()
 	s_planet_node = nullptr;
 }
 
+void bake_river_portals_for_active_region(int region_index, int triangle_id)
+{
+	if (region_index < 0 || triangle_id < 0)
+	{
+		return;
+	}
+	std::vector<capitalist::SavedRiverPortal> saved;
+	if (ensure_nav_graph_ready() && triangle_id < g_nav_graph.triangle_count)
+	{
+		const auto portals = g_nav_graph.get_river_portals(triangle_id, 4u);
+		saved.reserve(portals.size());
+		for (const auto& p : portals)
+		{
+			capitalist::SavedRiverPortal sp;
+			sp.edge_index = p.edge_index;
+			sp.t = p.t;
+			sp.is_incoming = p.is_incoming;
+			sp.flow = p.flow;
+			sp.tier = p.tier;
+			saved.push_back(sp);
+		}
+	}
+	capitalist::planet::set_region_river_portals(region_index, saved);
+}
+
 int activate_selected_region()
 {
 	if (!capitalist::planet::is_sea_level_committed())
@@ -1379,6 +1404,12 @@ int activate_selected_region()
 	{
 		Output("No selected region candidate to activate.");
 		return -1;
+	}
+
+	const auto& regions = capitalist::planet::active_regions();
+	if (active_region_index < static_cast<int>(regions.size()))
+	{
+		bake_river_portals_for_active_region(active_region_index, regions[static_cast<std::size_t>(active_region_index)].triangle_id);
 	}
 
 	Output(
@@ -1414,6 +1445,8 @@ int activate_triangle_region(int triangle_id)
 		Output("L2 triangle activation failed: %d", triangle_id);
 		return -1;
 	}
+
+	bake_river_portals_for_active_region(active_region_index, triangle_id);
 
 	Output(
 		"Activated region index: %d, active regions total: %d",

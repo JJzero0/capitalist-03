@@ -79,7 +79,6 @@ static func get_biome_name(h: float, sea_lvl: float) -> String:
 			return "Glacial Snow Peak"
 
 var source: Node
-var planet_node: Node = null
 var region_index := -1
 var tile_id := -1
 
@@ -155,7 +154,7 @@ var move_right := false
 
 func _ready() -> void:
 	title = "City View · 10m per cell"
-	size = Vector2i(1100, 760)
+	size = Vector2i(1420, 900)
 	close_requested.connect(queue_free)
 	focus_exited.connect(func(): dragging = false; move_forward = false; move_backward = false; move_left = false; move_right = false)
 
@@ -298,10 +297,8 @@ func _ready() -> void:
 	call_deferred("rebuild", height.value)
 
 func _get_river_portals() -> Array:
-	if is_instance_valid(planet_node) and triangle_id >= 0 and planet_node.has_method("get_region_river_portals"):
-		var raw = planet_node.call("get_region_river_portals", triangle_id, 4)
-		if raw is Array:
-			return raw
+	# Portals are baked onto RegionData in the C++ backend at region activation time;
+	# resolve_region_portals() in session_main.cpp reads them regardless of whether GlobeWindow is open.
 	return []
 
 func rebuild(height_range: float, _portal_retry: bool = false) -> void:
@@ -324,11 +321,8 @@ func rebuild(height_range: float, _portal_retry: bool = false) -> void:
 		return
 
 	var loaded_tri_id := int(tile_data.get("triangle_id", -1))
-	if not _portal_retry and using_10m and triangle_id < 0 and loaded_tri_id >= 0:
+	if triangle_id < 0 and loaded_tri_id >= 0:
 		triangle_id = loaded_tri_id
-		if not _get_river_portals().is_empty():
-			rebuild(height_range, true)
-			return
 
 	var vertices: PackedVector3Array = tile_data.get("vertices", PackedVector3Array())
 	var normals: PackedVector3Array = tile_data.get("normals", PackedVector3Array())
@@ -803,6 +797,7 @@ func rebuild_trees() -> void:
 			break
 		var flat := (start_idx + k * prime_step) % total_candidates
 		var gx_b := flat % cells_per_row
+		@warning_ignore("integer_division")
 		var gy_b := flat / cells_per_row
 		var cx := gx_b * stride_cells
 		var cy := gy_b * stride_cells

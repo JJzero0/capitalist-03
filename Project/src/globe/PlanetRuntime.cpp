@@ -543,6 +543,17 @@ const std::vector<RegionData>& active_regions()
 	return session_simulation().world.regions;
 }
 
+void set_region_river_portals(int region_index, const std::vector<SavedRiverPortal>& portals)
+{
+	auto& regions = session_simulation().world.regions;
+	if (region_index < 0 || region_index >= static_cast<int>(regions.size()))
+	{
+		return;
+	}
+	regions[static_cast<std::size_t>(region_index)].river_portals = portals;
+	regions[static_cast<std::size_t>(region_index)].river_portals_baked = true;
+}
+
 void clear_active_regions()
 {
 	session_simulation().world.regions.clear();

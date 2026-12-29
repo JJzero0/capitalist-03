@@ -496,6 +496,21 @@ namespace capitalist
 			}
 			r_obj.set("bump_heights", std::move(heights_arr));
 
+			r_obj.set("river_portals_baked", json::Value::make_bool(r.river_portals_baked));
+			json::Value portals_arr = json::Value::make_array();
+			portals_arr.array_val.reserve(r.river_portals.size());
+			for (const auto& p : r.river_portals)
+			{
+				json::Value p_obj = json::Value::make_object();
+				p_obj.set("edge_index", json::Value::make_int64(p.edge_index));
+				p_obj.set("t", json::Value::make_double(p.t));
+				p_obj.set("is_incoming", json::Value::make_bool(p.is_incoming));
+				p_obj.set("flow", json::Value::make_int64(static_cast<std::int64_t>(p.flow)));
+				p_obj.set("tier", json::Value::make_int64(p.tier));
+				portals_arr.push_back(std::move(p_obj));
+			}
+			r_obj.set("river_portals", std::move(portals_arr));
+
 			json::Value active_tiles_arr = json::Value::make_array();
 			for (const auto& tile : r.city_tiles)
 			{
@@ -885,6 +900,33 @@ namespace capitalist
 
 				RegionData region = std::move(candidate);
 				region.base_edge_index = static_cast<int>(base_edge_i64);
+
+				if (const json::Value* baked_v = r_item.find("river_portals_baked"))
+				{
+					region.river_portals_baked = baked_v->is_bool() ? baked_v->bool_val : false;
+				}
+				if (const json::Value* portals_val = r_item.find("river_portals"))
+				{
+					if (portals_val->is_array())
+					{
+						region.river_portals.reserve(portals_val->array_val.size());
+						for (const auto& p_item : portals_val->array_val)
+						{
+							if (!p_item.is_object()) continue;
+							SavedRiverPortal sp;
+							std::int64_t edge_i64 = 0, flow_i64 = 1, tier_i64 = 1;
+							if (const auto* v = p_item.find("edge_index")) v->try_get_int64(edge_i64);
+							if (const auto* v = p_item.find("t")) v->try_get_double(sp.t);
+							if (const auto* v = p_item.find("is_incoming")) { if (v->is_bool()) sp.is_incoming = v->bool_val; }
+							if (const auto* v = p_item.find("flow")) v->try_get_int64(flow_i64);
+							if (const auto* v = p_item.find("tier")) v->try_get_int64(tier_i64);
+							sp.edge_index = static_cast<int>(edge_i64);
+							sp.flow = static_cast<std::uint32_t>(std::max<std::int64_t>(1, flow_i64));
+							sp.tier = static_cast<int>(tier_i64);
+							region.river_portals.push_back(sp);
+						}
+					}
+				}
 
 				if (region.base_edge_index >= 0)
 				{
