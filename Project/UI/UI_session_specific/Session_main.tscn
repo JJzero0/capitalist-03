@@ -1,6 +1,6 @@
 [gd_scene format=3 uid="uid://2d3h8qiff00v"]
 
-[ext_resource type="Script" path="res://UI/UI_session_specific/session_main.cpp" id="1_quejy"]
+[ext_resource type="Script" uid="uid://l0hiiohk2nht" path="res://UI/UI_session_specific/session_main.cpp" id="1_quejy"]
 [ext_resource type="PackedScene" uid="uid://bbbht2dxl38me" path="res://UI/Components/Clock.tscn" id="2_igpg2"]
 [ext_resource type="Script" uid="uid://dqeckadk5csm3" path="res://UI/UI_session_specific/table_button.gd" id="3_3dh3w"]
 [ext_resource type="PackedScene" uid="uid://b81b5uohb6lk4" path="res://UI/Components/SearchCMD.tscn" id="3_n7pqe"]
@@ -16,10 +16,8 @@ grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("1_quejy")
 ClockNode = NodePath("Clock_control")
-PlanetFolder = "res://assets/0.6 atm"
-PlanetBodyName = "A2"
 
-[node name="CharacterHudCard" parent="." instance=ExtResource("5_charcard")]
+[node name="CharacterHudCard" parent="." unique_id=788228352 instance=ExtResource("5_charcard")]
 layout_mode = 1
 offset_left = 24.0
 offset_top = 36.0

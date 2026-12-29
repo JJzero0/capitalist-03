@@ -78,6 +78,7 @@ const APPEARANCE_FIELDS: Array[Dictionary] = [
 ]
 
 static var _cache: Dictionary = {}
+static var _field_max_cache: Dictionary = {}
 
 
 static func ensure_loaded() -> Dictionary:
@@ -90,23 +91,30 @@ static func ensure_loaded() -> Dictionary:
 	var parsed: Variant = JSON.parse_string(text)
 	if parsed is Dictionary:
 		_cache = parsed
+		_field_max_cache.clear()
 	else:
 		push_error("PortraitCatalog: Failed to parse JSON from %s" % PARTS_PATH)
 	return _cache
 
 
 static func get_field_max(field: Dictionary) -> int:
-	var data := ensure_loaded()
+	var key: String = str(field.get("key", ""))
+	if not key.is_empty() and _field_max_cache.has(key):
+		return int(_field_max_cache[key])
+	var max_v := 0
 	if field.has("part"):
+		var data := ensure_loaded()
 		var part_name: String = field["part"]
 		var items: Array = data.get(part_name, [])
-		return items.size()
-	if field.has("palette"):
+		max_v = items.size()
+	elif field.has("palette"):
 		match field["palette"]:
-			"skin": return SKIN_PALETTE.size()
-			"hair": return HAIR_PALETTE.size()
-			"backdrop": return BACKDROP_PALETTE.size()
-	return 0
+			"skin": max_v = SKIN_PALETTE.size()
+			"hair": max_v = HAIR_PALETTE.size()
+			"backdrop": max_v = BACKDROP_PALETTE.size()
+	if not key.is_empty() and (max_v > 0 or not _cache.is_empty()):
+		_field_max_cache[key] = max_v
+	return max_v
 
 
 static func get_option_labels(field: Dictionary) -> Array[String]:

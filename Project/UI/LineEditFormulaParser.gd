@@ -8,7 +8,8 @@ func _ready() -> void:
 
 
 func _on_node_added(node: Node) -> void:
-	_connect_tree.call_deferred(node)
+	if node is LineEdit:
+		_connect_line_edit(node)
 
 
 func _connect_tree(node: Node) -> void:

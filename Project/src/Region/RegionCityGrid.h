@@ -475,27 +475,37 @@ inline CityTile10mData build_city_tile_terrain_10m(
 	out.erosion_rgba.resize(cell_count * 4, 0);
 
 	// Basis vectors for exact u/v -> world XZ mapping
-	const double ux = (c1.x - c0.x) / std::max(1.0, tile_size_m);
-	const double uz = (c1.z - c0.z) / std::max(1.0, tile_size_m);
-	const double vx = (c3.x - c0.x) / std::max(1.0, tile_size_m);
-	const double vz = (c3.z - c0.z) / std::max(1.0, tile_size_m);
+	const double inv_tile_size = 1.0 / std::max(1.0, tile_size_m);
+	const double ux = (c1.x - c0.x) * inv_tile_size;
+	const double uz = (c1.z - c0.z) * inv_tile_size;
+	const double vx = (c3.x - c0.x) * inv_tile_size;
+	const double vz = (c3.z - c0.z) * inv_tile_size;
+	const double cell_step = ErodedRegionField::kNominalCellM;
+	const double u_frac_step = cell_step * inv_tile_size;
 
-	for (int cy = 0; cy < cell_res; ++cy)
+	capitalist::parallel_for_dynamic(static_cast<std::size_t>(cell_res), 16, [&](auto& next_chunk) {
+	while (true)
 	{
-		const double v_m = (static_cast<double>(cy) + 0.5) * ErodedRegionField::kNominalCellM;
-		const double v_frac = v_m / tile_size_m;
+	const auto [y_begin, y_end] = next_chunk();
+	if (y_begin >= y_end) break;
+	for (int cy = static_cast<int>(y_begin); cy < static_cast<int>(y_end); ++cy)
+	{
+		const double v_frac = (static_cast<double>(cy) + 0.5) * u_frac_step;
 		const double lx = (1.0 - v_frac) * c0.x + v_frac * c3.x;
 		const double lz = (1.0 - v_frac) * c0.z + v_frac * c3.z;
 		const double rx = (1.0 - v_frac) * c1.x + v_frac * c2.x;
 		const double rz = (1.0 - v_frac) * c1.z + v_frac * c2.z;
+		const double dx_row = rx - lx;
+		const double dz_row = rz - lz;
+		const std::size_t row_base = static_cast<std::size_t>(cy) * cell_res;
 		for (int cx = 0; cx < cell_res; ++cx)
 		{
-			const double u_frac = ((static_cast<double>(cx) + 0.5) * ErodedRegionField::kNominalCellM) / tile_size_m;
-			const double px_m = lx + (rx - lx) * u_frac;
-			const double pz_m = lz + (rz - lz) * u_frac;
+			const double u_frac = (static_cast<double>(cx) + 0.5) * u_frac_step;
+			const double px_m = lx + dx_row * u_frac;
+			const double pz_m = lz + dz_row * u_frac;
 			const RegionTerrainSample s = field.sample_at_m(px_m, pz_m, false);
 
-			const std::size_t idx = static_cast<std::size_t>(cy) * cell_res + cx;
+			const std::size_t idx = row_base + cx;
 			out.cell_heights_m[idx] = static_cast<float>(s.y_m);
 			out.cell_bump[idx] = static_cast<float>(s.bump);
 			const uint8_t dep_b = static_cast<uint8_t>(std::clamp(static_cast<int>(std::lround(s.deposition * 255.0)), 0, 255));
@@ -509,24 +519,29 @@ inline CityTile10mData build_city_tile_terrain_10m(
 			out.erosion_rgba[idx * 4 + 3] = static_cast<uint8_t>(std::min(255, static_cast<int>(s.river_tier) * 85));
 		}
 	}
+	}
+	});
 
-	// Derive exact 10m slope & world-space normal map from the 10m height grid (zero extra samples!)
-	const double cell_step = ErodedRegionField::kNominalCellM;
-	for (int cy = 0; cy < cell_res; ++cy)
+	// Derive exact 10m slope & world-space normal map from the 10m height grid in parallel (zero extra samples!)
+	capitalist::parallel_for_range(static_cast<std::size_t>(cell_res), 32, [&](std::size_t y_begin, std::size_t y_end) {
+	for (int cy = static_cast<int>(y_begin); cy < static_cast<int>(y_end); ++cy)
 	{
 		const int y0 = std::max(0, cy - 1);
 		const int y1 = std::min(cell_res - 1, cy + 1);
-		const double dv = std::max(cell_step, (y1 - y0) * cell_step);
+		const double inv_dv = 1.0 / std::max(cell_step, (y1 - y0) * cell_step);
+		const std::size_t row_base = static_cast<std::size_t>(cy) * cell_res;
+		const std::size_t row_y0 = static_cast<std::size_t>(y0) * cell_res;
+		const std::size_t row_y1 = static_cast<std::size_t>(y1) * cell_res;
 		for (int cx = 0; cx < cell_res; ++cx)
 		{
 			const int x0 = std::max(0, cx - 1);
 			const int x1 = std::min(cell_res - 1, cx + 1);
-			const double du = std::max(cell_step, (x1 - x0) * cell_step);
+			const double inv_du = 1.0 / std::max(cell_step, (x1 - x0) * cell_step);
 
-			const double dh_du = (static_cast<double>(out.cell_heights_m[cy * cell_res + x1]) -
-			                      static_cast<double>(out.cell_heights_m[cy * cell_res + x0])) / du;
-			const double dh_dv = (static_cast<double>(out.cell_heights_m[y1 * cell_res + cx]) -
-			                      static_cast<double>(out.cell_heights_m[y0 * cell_res + cx])) / dv;
+			const double dh_du = (static_cast<double>(out.cell_heights_m[row_base + x1]) -
+			                      static_cast<double>(out.cell_heights_m[row_base + x0])) * inv_du;
+			const double dh_dv = (static_cast<double>(out.cell_heights_m[row_y1 + cx]) -
+			                      static_cast<double>(out.cell_heights_m[row_y0 + cx])) * inv_dv;
 
 			// Convert slope from tile (u, v) frame back to Godot world (X, Z) frame
 			const double dh_dx = dh_du * ux + dh_dv * vx;
@@ -536,17 +551,18 @@ inline CityTile10mData build_city_tile_terrain_10m(
 			const double nz = -dh_dz;
 			const double inv = 1.0 / std::sqrt(nx * nx + ny * ny + nz * nz);
 
-			const std::size_t idx = static_cast<std::size_t>(cy) * cell_res + cx;
+			const std::size_t idx = row_base + cx;
 			out.normal_rgb[idx * 3 + 0] = static_cast<uint8_t>(std::clamp(static_cast<int>(std::lround((nx * inv * 0.5 + 0.5) * 255.0)), 0, 255));
 			out.normal_rgb[idx * 3 + 1] = static_cast<uint8_t>(std::clamp(static_cast<int>(std::lround((ny * inv * 0.5 + 0.5) * 255.0)), 0, 255));
 			out.normal_rgb[idx * 3 + 2] = static_cast<uint8_t>(std::clamp(static_cast<int>(std::lround((nz * inv * 0.5 + 0.5) * 255.0)), 0, 255));
 
 			const double slp = std::sqrt(dh_du * dh_du + dh_dv * dh_dv);
-			const uint8_t slp_b = static_cast<uint8_t>(std::clamp(static_cast<int>(std::lround((slp / 1.5) * 255.0)), 0, 255));
+			const uint8_t slp_b = static_cast<uint8_t>(std::clamp(static_cast<int>(std::lround(slp * (255.0 / 1.5))), 0, 255));
 			out.cell_slope[idx] = slp_b;
 			out.erosion_rgba[idx * 4 + 2] = slp_b;
 		}
 	}
+	});
 
 	// 2. Build fast render mesh (default 200x200) sampled directly from the exact same 10m grid
 	const int vert_count = (render_divisions + 1) * (render_divisions + 1);

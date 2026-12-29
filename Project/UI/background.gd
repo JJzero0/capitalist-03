@@ -42,10 +42,11 @@ func _ready() -> void:
 					"apply_session_config",
 					str(cfg.get("planet_folder", "")),
 					str(cfg.get("planet_body_name", "Earth")),
-					float(cfg.get("planet_sea_level", 0.559)),
-					int(cfg.get("starting_day", 30)),
+					float(cfg.get("planet_sea_level", 0.5604)),
+					int(cfg.get("starting_day", 1)),
 					int(cfg.get("starting_month", 1)),
-					int(cfg.get("starting_year", 25))
+					int(cfg.get("starting_year", 12025)),
+					str(cfg.get("climate_seed", 0))
 				)
 
 	# If a tutorial was queued (e.g. from CampaignMenu), start it now that scene is ready

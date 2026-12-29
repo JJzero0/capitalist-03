@@ -246,29 +246,45 @@ namespace capitalist::json
 		inline void append_escaped_string(std::string& out, std::string_view s)
 		{
 			out.push_back('"');
-			for (unsigned char c : s)
+			const char* data = s.data();
+			const std::size_t n = s.size();
+			std::size_t i = 0;
+			while (i < n)
 			{
-				switch (c)
+				const std::size_t run_start = i;
+				while (i < n)
 				{
-					case '"':  out += "\\\""; break;
-					case '\\': out += "\\\\"; break;
-					case '\b': out += "\\b";  break;
-					case '\f': out += "\\f";  break;
-					case '\n': out += "\\n";  break;
-					case '\r': out += "\\r";  break;
-					case '\t': out += "\\t";  break;
-					default:
-						if (c < 0x20)
+					const unsigned char c = static_cast<unsigned char>(data[i]);
+					if (c < 0x20 || c == '"' || c == '\\')
+					{
+						break;
+					}
+					++i;
+				}
+				if (i > run_start)
+				{
+					out.append(data + run_start, i - run_start);
+				}
+				if (i < n)
+				{
+					const unsigned char c = static_cast<unsigned char>(data[i++]);
+					switch (c)
+					{
+						case '"':  out += "\\\""; break;
+						case '\\': out += "\\\\"; break;
+						case '\b': out += "\\b";  break;
+						case '\f': out += "\\f";  break;
+						case '\n': out += "\\n";  break;
+						case '\r': out += "\\r";  break;
+						case '\t': out += "\\t";  break;
+						default:
 						{
 							char buf[8];
 							std::snprintf(buf, sizeof(buf), "\\u%04x", static_cast<unsigned int>(c));
 							out += buf;
+							break;
 						}
-						else
-						{
-							out.push_back(static_cast<char>(c));
-						}
-						break;
+					}
 				}
 			}
 			out.push_back('"');
@@ -319,14 +335,22 @@ namespace capitalist::json
 					}
 					else
 					{
-						const int len = std::snprintf(num_buf, sizeof(num_buf), "%.17g", v.double_val);
-						if (len > 0 && len < static_cast<int>(sizeof(num_buf)))
+						auto [ptr, ec] = std::to_chars(num_buf, num_buf + sizeof(num_buf), v.double_val);
+						if (ec == std::errc{})
 						{
-							out.append(num_buf, static_cast<std::size_t>(len));
+							out.append(num_buf, static_cast<std::size_t>(ptr - num_buf));
 						}
 						else
 						{
-							out += "0.0";
+							const int len = std::snprintf(num_buf, sizeof(num_buf), "%.17g", v.double_val);
+							if (len > 0 && len < static_cast<int>(sizeof(num_buf)))
+							{
+								out.append(num_buf, static_cast<std::size_t>(len));
+							}
+							else
+							{
+								out += "0.0";
+							}
 						}
 					}
 					break;
@@ -441,16 +465,36 @@ namespace capitalist::json
 
 			bool parse_string(std::string& out)
 			{
-				if (pos >= src.size() || src[pos] != '"')
+				const std::size_t n = src.size();
+				if (pos >= n || src[pos] != '"')
 				{
 					return false;
 				}
 				++pos;
 				out.clear();
+				const char* data = src.data();
 
-				while (pos < src.size())
+				while (pos < n)
 				{
-					const char c = src[pos++];
+					const std::size_t run_start = pos;
+					while (pos < n)
+					{
+						const unsigned char uc = static_cast<unsigned char>(data[pos]);
+						if (uc == '"' || uc == '\\' || uc < 0x20)
+						{
+							break;
+						}
+						++pos;
+					}
+					if (pos > run_start)
+					{
+						out.append(data + run_start, pos - run_start);
+					}
+					if (pos >= n)
+					{
+						return false;
+					}
+					const char c = data[pos++];
 					if (c == '"')
 					{
 						return true;
@@ -459,54 +503,48 @@ namespace capitalist::json
 					{
 						return false;
 					}
-					if (c == '\\')
+					// c == '\\'
+					if (pos >= n)
 					{
-						if (pos >= src.size())
+						return false;
+					}
+					const char esc = data[pos++];
+					switch (esc)
+					{
+						case '"':  out.push_back('"');  break;
+						case '\\': out.push_back('\\'); break;
+						case '/':  out.push_back('/');  break;
+						case 'b':  out.push_back('\b'); break;
+						case 'f':  out.push_back('\f'); break;
+						case 'n':  out.push_back('\n'); break;
+						case 'r':  out.push_back('\r'); break;
+						case 't':  out.push_back('\t'); break;
+						case 'u':
 						{
-							return false;
-						}
-						const char esc = src[pos++];
-						switch (esc)
-						{
-							case '"':  out.push_back('"');  break;
-							case '\\': out.push_back('\\'); break;
-							case '/':  out.push_back('/');  break;
-							case 'b':  out.push_back('\b'); break;
-							case 'f':  out.push_back('\f'); break;
-							case 'n':  out.push_back('\n'); break;
-							case 'r':  out.push_back('\r'); break;
-							case 't':  out.push_back('\t'); break;
-							case 'u':
+							std::uint32_t cp = 0;
+							if (!parse_hex4(cp))
 							{
-								std::uint32_t cp = 0;
-								if (!parse_hex4(cp))
+								return false;
+							}
+							if (cp >= 0xD800u && cp <= 0xDBFFu)
+							{
+								if (pos + 2 > n || data[pos] != '\\' || data[pos + 1] != 'u')
 								{
 									return false;
 								}
-								if (cp >= 0xD800u && cp <= 0xDBFFu)
+								pos += 2;
+								std::uint32_t low = 0;
+								if (!parse_hex4(low) || low < 0xDC00u || low > 0xDFFFu)
 								{
-									if (pos + 2 > src.size() || src[pos] != '\\' || src[pos + 1] != 'u')
-									{
-										return false;
-									}
-									pos += 2;
-									std::uint32_t low = 0;
-									if (!parse_hex4(low) || low < 0xDC00u || low > 0xDFFFu)
-									{
-										return false;
-									}
-									cp = 0x10000u + (((cp - 0xD800u) << 10) | (low - 0xDC00u));
+									return false;
 								}
-								append_utf8(out, cp);
-								break;
+								cp = 0x10000u + (((cp - 0xD800u) << 10) | (low - 0xDC00u));
 							}
-							default:
-								return false;
+							append_utf8(out, cp);
+							break;
 						}
-					}
-					else
-					{
-						out.push_back(c);
+						default:
+							return false;
 					}
 				}
 				return false;
@@ -782,7 +820,7 @@ namespace capitalist::json
 	inline std::string stringify(const Value& root)
 	{
 		std::string out;
-		out.reserve(1024);
+		out.reserve(16384);
 		detail::serialize_value(root, out);
 		return out;
 	}

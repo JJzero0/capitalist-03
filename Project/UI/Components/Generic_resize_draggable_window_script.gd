@@ -36,6 +36,7 @@ var popup_edits_size := false
 
 #region Setup
 func _ready() -> void:
+	set_process(false)
 	moving_panel.gui_input.connect(_on_moving_panel_gui_input)
 	resize_handle.gui_input.connect(_on_resize_handle_gui_input)
 
@@ -58,6 +59,8 @@ func _process(_delta: float) -> void:
 	if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 		dragging = false
 		resizing = false
+		set_process(false)
+		return
 
 	if dragging:
 		global_position = get_global_mouse_position() - drag_offset
@@ -70,6 +73,7 @@ func _process(_delta: float) -> void:
 func _close_window() -> void:
 	dragging = false
 	resizing = false
+	set_process(false)
 
 	if is_instance_valid(value_popup):
 		value_popup.hide()
@@ -83,6 +87,7 @@ func _close_window() -> void:
 func _open_value_popup(edit_size: bool) -> void:
 	dragging = false
 	resizing = false
+	set_process(false)
 	popup_edits_size = edit_size
 
 	if not is_instance_valid(value_popup):
@@ -114,6 +119,7 @@ func _on_moving_panel_gui_input(event: InputEvent) -> void:
 			dragging = event.pressed
 			resizing = false
 			drag_offset = get_global_mouse_position() - global_position
+			set_process(dragging)
 			moving_panel.accept_event()
 #endregion
 
@@ -131,5 +137,6 @@ func _on_resize_handle_gui_input(event: InputEvent) -> void:
 			dragging = false
 			resize_start_size = size
 			resize_start_mouse_pos = get_global_mouse_position()
+			set_process(resizing)
 			resize_handle.accept_event()
 #endregion

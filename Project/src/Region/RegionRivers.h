@@ -115,7 +115,10 @@ inline std::vector<RegionRiverPolyline> build_region_rivers(
 		int idx = 0;
 		bool operator>(const FloodNode& o) const { return elev > o.elev; }
 	};
-	std::priority_queue<FloodNode, std::vector<FloodNode>, std::greater<FloodNode>> pq;
+	std::vector<FloodNode> pq_storage;
+	pq_storage.reserve(total);
+	std::priority_queue<FloodNode, std::vector<FloodNode>, std::greater<FloodNode>> pq(
+		std::greater<FloodNode>{}, std::move(pq_storage));
 	std::vector<uint8_t> visited(total, 0);
 	std::vector<double> flood_elev(total, 0.0);
 	std::vector<int> parent(total, -1);
@@ -321,21 +324,26 @@ inline std::vector<RegionRiverPolyline> build_region_rivers(
 		const double p4 = static_cast<double>((seed_id * 668265263u + 104729u) & 0xFFFFu) / 65535.0 * 6.2831853;
 		// Incommensurate wavelengths prevent repetitive sine look or obvious straight diagonals
 		const double wl1 = (tier >= 3) ? 6800.0 : ((tier == 2) ? 4300.0 : 2700.0);
-		const double wl2 = wl1 * 0.51;
-		const double wl3 = wl1 * 0.27;
-		const double wl4 = wl1 * 0.14;
 		constexpr double kTwoPi = 6.28318530717958647692;
+		const double k1 = kTwoPi / wl1;
+		const double k2 = kTwoPi / (wl1 * 0.51);
+		const double k3 = kTwoPi / (wl1 * 0.27);
+		const double k4 = kTwoPi / (wl1 * 0.14);
+		const double inv_total_len = 1.0 / total_len;
+		const double inv_5200 = 1.0 / 5200.0;
+		const double inv_2400 = 1.0 / 2400.0;
 
 		// Quick deterministic smooth 1D noise for non-repeating organic river wobble
 		auto hash1 = [&](int k) -> double {
 			std::uint32_t h = static_cast<std::uint32_t>(k * 374761393u + seed_id * 668265263u);
 			h = (h ^ (h >> 13)) * 1274126177u;
 			h ^= (h >> 16);
-			return static_cast<double>(h & 0xFFFFu) / 32767.5 - 1.0;
+			return static_cast<double>(h & 0xFFFFu) * (1.0 / 32767.5) - 1.0;
 		};
 		auto noise1 = [&](double x) -> double {
-			const int ix = static_cast<int>(std::floor(x));
-			const double f = x - ix;
+			const double fl = std::floor(x);
+			const int ix = static_cast<int>(fl);
+			const double f = x - fl;
 			const double u = f * f * (3.0 - 2.0 * f);
 			return hash1(ix) * (1.0 - u) + hash1(ix + 1) * u;
 		};
@@ -343,27 +351,25 @@ inline std::vector<RegionRiverPolyline> build_region_rivers(
 		std::vector<planet::Vec3> displaced = dense;
 		for (int i = 1; i < dm - 1; ++i)
 		{
-			const double t = arc[i] / total_len;
-			// Steep-shoulder taper: pins endpoints (portals & river mouths) strictly to 0 while
-			// starting organic bends quickly so long diagonal reaches don't look ruler-straight!
+			const double t = arc[i] * inv_total_len;
 			const double st = std::max(0.0, std::sin(t * 3.14159265358979323846));
 			const double taper = std::pow(st, 0.62);
 			const double dx = dense[i + 1].x - dense[i - 1].x;
 			const double dz = dense[i + 1].z - dense[i - 1].z;
 			const double len = std::sqrt(dx * dx + dz * dz);
 			if (len < 1e-3) continue;
-			const double nx = -dz / len;
-			const double nz = dx / len;
+			const double inv_len = 1.0 / len;
+			const double nx = -dz * inv_len;
+			const double nz = dx * inv_len;
 
 			const double s = arc[i];
-			// Slightly warp arc-length coordinate with smooth noise so bends vary in spacing & shape
-			const double sw = s + noise1(s / 5200.0) * 1450.0;
+			const double sw = s + noise1(s * inv_5200) * 1450.0;
 			const double wave =
-				0.42 * std::sin(sw / wl1 * kTwoPi + p1) +
-				0.26 * std::sin(sw / wl2 * kTwoPi + p2) +
-				0.18 * std::sin(sw / wl3 * kTwoPi + p3) +
-				0.09 * std::sin(sw / wl4 * kTwoPi + p4) +
-				0.34 * noise1(s / 2400.0 + p1 * 0.5);
+				0.42 * std::sin(sw * k1 + p1) +
+				0.26 * std::sin(sw * k2 + p2) +
+				0.18 * std::sin(sw * k3 + p3) +
+				0.09 * std::sin(sw * k4 + p4) +
+				0.34 * noise1(s * inv_2400 + p1 * 0.5);
 			const double offset = wave * amp_m * taper;
 			displaced[i].x += nx * offset;
 			displaced[i].z += nz * offset;

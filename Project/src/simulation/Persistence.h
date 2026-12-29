@@ -69,6 +69,10 @@ namespace capitalist
 			obj.set("atmosphere_density", json::Value::make_double(cfg.atmosphere_density));
 			obj.set("surface_sea_level", json::Value::make_double(cfg.surface_sea_level));
 			obj.set("surface_humidity", json::Value::make_double(cfg.surface_humidity));
+			obj.set("orbital_period_days", json::Value::make_double(cfg.orbital_period_days));
+			obj.set("orbital_eccentricity", json::Value::make_double(cfg.orbital_eccentricity));
+			obj.set("is_tidally_locked", json::Value::make_bool(cfg.is_tidally_locked));
+			obj.set("climate_seed", json::Value::make_uint64(cfg.climate_seed));
 			obj.set("has_atmosphere", json::Value::make_bool(cfg.has_atmosphere));
 			obj.set("has_ocean", json::Value::make_bool(cfg.has_ocean));
 			obj.set("has_life", json::Value::make_bool(cfg.has_life));
@@ -109,6 +113,18 @@ namespace capitalist
 			if (const auto* v = obj.find("atmosphere_density")) v->try_get_double(cfg.atmosphere_density);
 			if (const auto* v = obj.find("surface_sea_level")) v->try_get_double(cfg.surface_sea_level);
 			if (const auto* v = obj.find("surface_humidity")) v->try_get_double(cfg.surface_humidity);
+			if (const auto* v = obj.find("orbital_period_days"))
+			{
+				double op = 0.0;
+				if (v->try_get_double(op) && op > 1.0) cfg.orbital_period_days = op;
+			}
+			if (const auto* v = obj.find("orbital_eccentricity"))
+			{
+				double oe = 0.0;
+				if (v->try_get_double(oe) && oe >= 0.0) cfg.orbital_eccentricity = oe;
+			}
+			if (const auto* v = obj.find("is_tidally_locked")) v->try_get_bool(cfg.is_tidally_locked);
+			if (const auto* v = obj.find("climate_seed")) v->try_get_uint64(cfg.climate_seed);
 			if (const auto* v = obj.find("has_atmosphere")) v->try_get_bool(cfg.has_atmosphere);
 			if (const auto* v = obj.find("has_ocean")) v->try_get_bool(cfg.has_ocean);
 			if (const auto* v = obj.find("has_life")) v->try_get_bool(cfg.has_life);
@@ -201,6 +217,7 @@ namespace capitalist
 		new_es.slot_to_index.reserve(entity_count);
 		new_es.index_to_slot.reserve(entity_count);
 		new_es.generations.reserve(entity_count);
+		new_es.public_id_to_entity.reserve(old_es.public_id_to_entity.size());
 
 		for (std::size_t old_idx = 0; old_idx < entity_count; ++old_idx)
 		{
@@ -309,6 +326,7 @@ namespace capitalist
 		new_ds.slot_to_index.reserve(dep_count);
 		new_ds.index_to_slot.reserve(dep_count);
 		new_ds.generations.reserve(dep_count);
+		new_ds.public_id_to_deposit.reserve(old_ds.public_id_to_deposit.size());
 
 		for (std::size_t old_idx = 0; old_idx < dep_count; ++old_idx)
 		{
@@ -365,6 +383,7 @@ namespace capitalist
 		new_ts.slot_to_index.reserve(tx_count);
 		new_ts.index_to_slot.reserve(tx_count);
 		new_ts.generations.reserve(tx_count);
+		new_ts.public_id_to_transaction.reserve(old_ts.public_id_to_transaction.size());
 
 		for (std::size_t old_idx = 0; old_idx < tx_count; ++old_idx)
 		{
@@ -427,15 +446,25 @@ namespace capitalist
 	}
 
 	// ========================================================================
-	// WorldState <-> C++ Safe JSON DOM (Compacted Format v2)
+	// WorldState <-> C++ Safe JSON DOM (Schema v3 / Game Save v2 - Planetary)
 	// ========================================================================
 	inline json::Value world_to_json_value(const WorldState& world)
 	{
 		json::Value root = json::Value::make_object();
-		root.set("save_version", json::Value::make_int64(2));
+		root.set("save_version", json::Value::make_int64(3));
+		root.set("game_save_version", json::Value::make_int64(WorldMetadata::kCurrentGameSaveVersion));
+		root.set("game_save_label", json::Value::make_string("v2 (Planetary)"));
+		root.set("game_version", json::Value::make_string("0.0.7b"));
+
+		const auto& rt = planet::planet_runtime_state();
+		const std::uint64_t effective_climate_seed =
+			(world.metadata.climate_seed != 0) ? world.metadata.climate_seed
+			: (rt.has_current_planet_config ? rt.current_planet.climate_seed : 0ULL);
 
 		json::Value meta = json::Value::make_object();
 		meta.set("seed", json::Value::make_uint64(world.metadata.seed));
+		meta.set("climate_seed", json::Value::make_uint64(effective_climate_seed));
+		meta.set("game_save_version", json::Value::make_int64(WorldMetadata::kCurrentGameSaveVersion));
 		meta.set("created_unix_time", json::Value::make_int64(world.metadata.created_unix_time));
 		meta.set("last_saved_unix_time", json::Value::make_int64(world.metadata.last_saved_unix_time));
 		root.set("metadata", std::move(meta));
@@ -444,15 +473,20 @@ namespace capitalist
 		world_obj.set("game_unix_time", json::Value::make_int64(world.game_date.unix_time));
 
 		// PlanetRuntimeState snapshot
-		const auto& rt = planet::planet_runtime_state();
 		json::Value rt_obj = json::Value::make_object();
 		rt_obj.set("has_config", json::Value::make_bool(rt.has_current_planet_config));
 		rt_obj.set("is_sea_level_committed", json::Value::make_bool(planet::is_sea_level_committed()));
 		rt_obj.set("committed_sea_level", json::Value::make_double(rt.committed_sea_level));
 		rt_obj.set("sc_default_sea_level", json::Value::make_double(rt.sc_default_sea_level));
+		rt_obj.set("climate_seed", json::Value::make_uint64(effective_climate_seed));
 		if (rt.has_current_planet_config)
 		{
-			rt_obj.set("current_planet", detail::planet_config_to_json(rt.current_planet));
+			planet::PlanetConfig snap_cfg = rt.current_planet;
+			if (snap_cfg.climate_seed == 0 && effective_climate_seed != 0)
+			{
+				snap_cfg.climate_seed = effective_climate_seed;
+			}
+			rt_obj.set("current_planet", detail::planet_config_to_json(snap_cfg));
 		}
 		world_obj.set("planet_runtime", std::move(rt_obj));
 
@@ -480,9 +514,11 @@ namespace capitalist
 
 		// Regions (compact representation: header + bump_heights + active city tiles)
 		json::Value regions_arr = json::Value::make_array();
+		regions_arr.array_val.reserve(world.regions.size());
 		for (const auto& r : world.regions)
 		{
 			json::Value r_obj = json::Value::make_object();
+			r_obj.object_val.reserve(8);
 			r_obj.set("body_name", json::Value::make_string(r.body_name));
 			r_obj.set("triangle_id", json::Value::make_int64(r.triangle_id));
 			r_obj.set("sample_subdivisions", json::Value::make_int64(r.sample_subdivisions));
@@ -502,6 +538,7 @@ namespace capitalist
 			for (const auto& p : r.river_portals)
 			{
 				json::Value p_obj = json::Value::make_object();
+				p_obj.object_val.reserve(5);
 				p_obj.set("edge_index", json::Value::make_int64(p.edge_index));
 				p_obj.set("t", json::Value::make_double(p.t));
 				p_obj.set("is_incoming", json::Value::make_bool(p.is_incoming));
@@ -517,6 +554,7 @@ namespace capitalist
 				if (tile.is_active)
 				{
 					json::Value t_obj = json::Value::make_object();
+					t_obj.object_val.reserve(2);
 					t_obj.set("id", json::Value::make_int64(tile.id));
 					t_obj.set("activated_unix_time", json::Value::make_int64(tile.activated_unix_time));
 					active_tiles_arr.push_back(std::move(t_obj));
@@ -529,6 +567,7 @@ namespace capitalist
 
 		// Maps
 		json::Value maps_arr = json::Value::make_array();
+		maps_arr.array_val.reserve(world.maps.size());
 		for (const auto& m : world.maps)
 		{
 			if (m.region_index != kInvalidIndex)
@@ -541,6 +580,7 @@ namespace capitalist
 		// Entities (compacted 0..N-1)
 		json::Value entities_arr = json::Value::make_array();
 		const auto& es = world.entities;
+		entities_arr.array_val.reserve(es.ids.size());
 		for (std::size_t i = 0; i < es.ids.size(); ++i)
 		{
 			if (i < es.active.size() && !es.active[i])
@@ -548,6 +588,7 @@ namespace capitalist
 				continue;
 			}
 			json::Value e_obj = json::Value::make_object();
+			e_obj.object_val.reserve(4);
 			e_obj.set("id", json::Value::make_string(es.ids[i]));
 			e_obj.set("type", json::Value::make_int64(
 				(i < es.types.size() && es.types[i] == EntityType::Company) ? 1 : 0));
@@ -570,6 +611,7 @@ namespace capitalist
 		}
 		std::sort(reserved_entity_ids.begin(), reserved_entity_ids.end());
 		json::Value res_ent_arr = json::Value::make_array();
+		res_ent_arr.array_val.reserve(reserved_entity_ids.size());
 		for (const auto& id : reserved_entity_ids)
 		{
 			res_ent_arr.push_back(json::Value::make_string(id));
@@ -578,11 +620,13 @@ namespace capitalist
 
 		// Banks
 		json::Value banks_arr = json::Value::make_array();
+		banks_arr.array_val.reserve(world.banks.entity_ids.size());
 		for (std::size_t i = 0; i < world.banks.entity_ids.size(); ++i)
 		{
 			const EntityId eid = world.banks.entity_ids[i];
 			if (eid.generation == 0) continue;
 			json::Value b_obj = json::Value::make_object();
+			b_obj.object_val.reserve(2);
 			b_obj.set("entity_slot", json::Value::make_uint64(eid.slot));
 			b_obj.set("deposit_interest_bp", json::Value::make_int64(
 				i < world.banks.deposit_interest_bp.size() ? world.banks.deposit_interest_bp[i] : 0));
@@ -592,10 +636,12 @@ namespace capitalist
 
 		// Deposits (compacted 0..M-1)
 		json::Value deposits_arr = json::Value::make_array();
+		deposits_arr.array_val.reserve(world.deposits.items.size());
 		for (const auto& dep : world.deposits.items)
 		{
 			if (!dep.active) continue;
 			json::Value d_obj = json::Value::make_object();
+			d_obj.object_val.reserve(10);
 			d_obj.set("id", json::Value::make_string(dep.id));
 			d_obj.set("depositor_slot", json::Value::make_uint64(dep.depositor_entity.slot));
 			d_obj.set("depositor_active", json::Value::make_bool(dep.depositor_entity.generation != 0));
@@ -620,6 +666,7 @@ namespace capitalist
 		}
 		std::sort(reserved_deposit_ids.begin(), reserved_deposit_ids.end());
 		json::Value res_dep_arr = json::Value::make_array();
+		res_dep_arr.array_val.reserve(reserved_deposit_ids.size());
 		for (const auto& id : reserved_deposit_ids)
 		{
 			res_dep_arr.push_back(json::Value::make_string(id));
@@ -628,12 +675,15 @@ namespace capitalist
 
 		// Transactions (compacted 0..K-1)
 		json::Value tx_arr = json::Value::make_array();
+		tx_arr.array_val.reserve(world.transactions.orders.size());
 		auto serialize_legs = [](const std::vector<TransactionLeg>& legs)
 		{
 			json::Value arr = json::Value::make_array();
+			arr.array_val.reserve(legs.size());
 			for (const auto& leg : legs)
 			{
 				json::Value l_obj = json::Value::make_object();
+				l_obj.object_val.reserve(4);
 				l_obj.set("entity_slot", json::Value::make_uint64(leg.entity.slot));
 				l_obj.set("entity_active", json::Value::make_bool(leg.entity.generation != 0));
 				l_obj.set("weight", json::Value::make_uint64(leg.weight));
@@ -646,6 +696,7 @@ namespace capitalist
 		for (const auto& order : world.transactions.orders)
 		{
 			json::Value t_obj = json::Value::make_object();
+			t_obj.object_val.reserve(8);
 			t_obj.set("id", json::Value::make_string(order.id));
 			t_obj.set("total_amount_cents", json::Value::make_int64(order.total_amount_cents));
 			t_obj.set("created_unix_time", json::Value::make_int64(order.created_unix_time));
@@ -671,6 +722,7 @@ namespace capitalist
 		}
 		std::sort(reserved_tx_ids.begin(), reserved_tx_ids.end());
 		json::Value res_tx_arr = json::Value::make_array();
+		res_tx_arr.array_val.reserve(reserved_tx_ids.size());
 		for (const auto& id : reserved_tx_ids)
 		{
 			res_tx_arr.push_back(json::Value::make_string(id));
@@ -716,11 +768,25 @@ namespace capitalist
 		WorldState staged;
 		staged.game_date = CalendarDate(game_unix_time);
 
+		// Legacy saves written before in-game save versioning lack "game_save_version" -> treat as v1
+		std::int64_t loaded_game_save_ver = 1;
+		if (const auto* gsv = root.find("game_save_version"))
+		{
+			gsv->try_get_int64(loaded_game_save_ver);
+		}
+		staged.metadata.game_save_version = static_cast<int>(loaded_game_save_ver);
+
 		if (const json::Value* meta_val = root.find("metadata"))
 		{
 			if (meta_val->is_object())
 			{
 				if (const auto* s = meta_val->find("seed")) s->try_get_uint64(staged.metadata.seed);
+				if (const auto* cs = meta_val->find("climate_seed")) cs->try_get_uint64(staged.metadata.climate_seed);
+				if (const auto* gsv = meta_val->find("game_save_version"))
+				{
+					std::int64_t mv = 0;
+					if (gsv->try_get_int64(mv) && mv > 0) staged.metadata.game_save_version = static_cast<int>(mv);
+				}
 				if (const auto* c = meta_val->find("created_unix_time")) c->try_get_int64(staged.metadata.created_unix_time);
 				if (const auto* l = meta_val->find("last_saved_unix_time")) l->try_get_int64(staged.metadata.last_saved_unix_time);
 			}
@@ -729,9 +795,10 @@ namespace capitalist
 		// Parse optional planet_runtime state
 		bool has_rt_config = false;
 		bool rt_sea_committed = false;
-		double rt_committed_sea_level = 0.559;
-		double rt_sc_default_sea_level = 0.559;
+		double rt_committed_sea_level = 0.5604;
+		double rt_sc_default_sea_level = 0.5604;
 		bool has_rt_sc_default = false;
+		std::uint64_t rt_climate_seed = 0;
 		planet::PlanetConfig rt_planet_cfg;
 
 		if (const json::Value* rt_val = world_val->find("planet_runtime"))
@@ -742,6 +809,7 @@ namespace capitalist
 				if (const auto* v = rt_val->find("is_sea_level_committed")) v->try_get_bool(rt_sea_committed);
 				if (const auto* v = rt_val->find("committed_sea_level")) v->try_get_double(rt_committed_sea_level);
 				if (const auto* v = rt_val->find("sc_default_sea_level")) has_rt_sc_default = v->try_get_double(rt_sc_default_sea_level);
+				if (const auto* v = rt_val->find("climate_seed")) v->try_get_uint64(rt_climate_seed);
 				if (const auto* v = rt_val->find("current_planet"))
 				{
 					if (!detail::json_to_planet_config(*v, rt_planet_cfg))
@@ -750,6 +818,16 @@ namespace capitalist
 					}
 				}
 			}
+		}
+
+		const std::uint64_t resolved_climate_seed =
+			(staged.metadata.climate_seed != 0) ? staged.metadata.climate_seed
+			: ((rt_climate_seed != 0) ? rt_climate_seed
+			: ((has_rt_config && rt_planet_cfg.climate_seed != 0) ? rt_planet_cfg.climate_seed : 0ULL));
+		staged.metadata.climate_seed = resolved_climate_seed;
+		if (has_rt_config && rt_planet_cfg.climate_seed == 0 && resolved_climate_seed != 0)
+		{
+			rt_planet_cfg.climate_seed = resolved_climate_seed;
 		}
 
 		// Parse planets array
@@ -972,6 +1050,7 @@ namespace capitalist
 			{
 				return false;
 			}
+			staged.maps.reserve(maps_val->array_val.size());
 			for (const auto& m_item : maps_val->array_val)
 			{
 				std::uint64_t r_idx = 0;
@@ -999,6 +1078,7 @@ namespace capitalist
 			es.slot_to_index.reserve(count);
 			es.index_to_slot.reserve(count);
 			es.generations.reserve(count);
+			es.public_id_to_entity.reserve(count);
 
 			for (std::size_t i = 0; i < count; ++i)
 			{
@@ -1064,6 +1144,8 @@ namespace capitalist
 			{
 				return false;
 			}
+			staged.banks.entity_ids.reserve(banks_val->array_val.size());
+			staged.banks.deposit_interest_bp.reserve(banks_val->array_val.size());
 			for (const auto& b_item : banks_val->array_val)
 			{
 				if (!b_item.is_object())
@@ -1097,6 +1179,7 @@ namespace capitalist
 			ds.slot_to_index.reserve(count);
 			ds.index_to_slot.reserve(count);
 			ds.generations.reserve(count);
+			ds.public_id_to_deposit.reserve(count);
 
 			for (std::size_t i = 0; i < count; ++i)
 			{
@@ -1182,6 +1265,7 @@ namespace capitalist
 			ts.slot_to_index.reserve(count);
 			ts.index_to_slot.reserve(count);
 			ts.generations.reserve(count);
+			ts.public_id_to_transaction.reserve(count);
 
 			auto parse_legs = [&](const json::Value* arr_val, std::vector<TransactionLeg>& out_legs) -> bool
 			{
@@ -1302,13 +1386,14 @@ namespace capitalist
 		{
 			const double sea_lvl = has_rt_config
 				? rt_committed_sea_level
-				: (rt.has_current_planet_config ? rt.current_planet.surface_sea_level : 0.559);
+				: (rt.has_current_planet_config ? rt.current_planet.surface_sea_level : 0.5604);
 			planet::commit_sea_level(sea_lvl);
 		}
 		else
 		{
 			rt.is_sea_level_committed = false;
 		}
+		planet::set_current_planet_climate_seed(out_world.metadata.climate_seed);
 
 		return true;
 	}
@@ -1357,10 +1442,21 @@ namespace capitalist
 
 	inline bool load_world_from_json_file_std(const std::string& file_path, WorldState& out_world)
 	{
-		std::ifstream ifs(file_path, std::ios::binary);
+		std::ifstream ifs(file_path, std::ios::binary | std::ios::ate);
 		if (!ifs.is_open())
 		{
 			return false;
+		}
+		const std::streamsize size = ifs.tellg();
+		ifs.seekg(0, std::ios::beg);
+		if (size > 0)
+		{
+			std::string content(static_cast<std::size_t>(size), '\0');
+			if (!ifs.read(content.data(), size))
+			{
+				return false;
+			}
+			return deserialize_world_from_json_string(content, out_world);
 		}
 		std::ostringstream ss;
 		ss << ifs.rdbuf();

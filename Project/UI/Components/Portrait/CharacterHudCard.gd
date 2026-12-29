@@ -66,7 +66,8 @@ func _build_observer_controls() -> void:
 	observer_box.add_child(hint)
 
 	_descend_btn = Button.new()
-	_descend_btn.text = "Снизойти на мир"
+	_descend_btn.text = "Descend to World"
+	_descend_btn.add_theme_font_size_override("font_size", 13)
 	_descend_btn.custom_minimum_size = Vector2(0, 34)
 	_descend_btn.tooltip_text = "Enter the world as a human character"
 	_descend_btn.pressed.connect(_on_descend_pressed)
@@ -240,7 +241,7 @@ func _on_descend_pressed() -> void:
 	footer.add_child(cancel_btn)
 
 	var confirm_btn := Button.new()
-	confirm_btn.text = "Снизойти"
+	confirm_btn.text = "Descend"
 	confirm_btn.custom_minimum_size = Vector2(140, 34)
 	confirm_btn.pressed.connect(func():
 		var meta: Dictionary = editor.get_character_metadata()

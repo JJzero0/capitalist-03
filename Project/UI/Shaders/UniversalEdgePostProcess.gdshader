@@ -52,33 +52,41 @@ void fragment() {
 	float closest_line_dist = 999.0;
 	float glow_accum = 0.0;
 
-	// Dilation search disk
+	// Dilation search disk (squared-distance early reject before sqrt & texture fetch)
 	int i_thick = int(ceil(half_thick));
+	float max_dist = half_thick + 0.5;
+	float max_dist_sq = max_dist * max_dist;
 	for (int y = -i_thick; y <= i_thick; y++) {
+		float fy = float(y);
+		float y2 = fy * fy;
 		for (int x = -i_thick; x <= i_thick; x++) {
-			float dist = length(vec2(float(x), float(y)));
-			if (dist <= half_thick + 0.5) {
-				vec2 sample_uv = SCREEN_UV + vec2(float(x), float(y)) * ps;
+			float fx = float(x);
+			float dist_sq = fx * fx + y2;
+			if (dist_sq <= max_dist_sq) {
+				vec2 sample_uv = SCREEN_UV + vec2(fx, fy) * ps;
 				vec4 s = texture(screen_texture, sample_uv);
 				float edge_val = is_selection_edge(s);
 				if (edge_val > 0.0) {
-					closest_line_dist = min(closest_line_dist, dist);
+					closest_line_dist = min(closest_line_dist, sqrt(dist_sq));
 				}
 			}
 		}
 	}
 
-	// Soft outer glow sampling
+	// Soft outer glow sampling (hoist trig direction and Gaussian denominator outside inner loop)
 	if (glow_intensity > 0.0) {
 		const int GLOW_SAMPLES = 12;
+		const float ANGLE_STEP = 6.28318530718 / float(GLOW_SAMPLES);
+		float sigma = glow_radius_px * 0.45;
+		float inv_2sigma2 = 1.0 / (2.0 * sigma * sigma);
 		for (int i = 0; i < GLOW_SAMPLES; i++) {
-			float angle = float(i) * (6.28318530718 / float(GLOW_SAMPLES));
+			float angle = float(i) * ANGLE_STEP;
+			vec2 dir_ps = vec2(cos(angle), sin(angle)) * ps;
 			for (float r = 2.0; r <= glow_radius_px; r += 2.0) {
-				vec2 offset = vec2(cos(angle), sin(angle)) * r;
-				vec4 s = texture(screen_texture, SCREEN_UV + offset * ps);
+				vec4 s = texture(screen_texture, SCREEN_UV + dir_ps * r);
 				float edge_val = is_selection_edge(s);
 				if (edge_val > 0.0) {
-					float atten = exp(- (r * r) / (2.0 * (glow_radius_px * 0.45) * (glow_radius_px * 0.45)));
+					float atten = exp(-(r * r) * inv_2sigma2);
 					glow_accum += atten * edge_val;
 				}
 			}

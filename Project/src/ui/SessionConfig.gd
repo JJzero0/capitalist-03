@@ -5,6 +5,8 @@ extends Node
 ## and active session parameters across Main Menu, Planet Editor, and the Desk Simulation.
 
 const CONFIG_DIR := "user://planet_configs"
+const CURRENT_GAME_SAVE_VERSION := 2
+const CURRENT_GAME_SAVE_LABEL := "v2 · Planetary"
 
 const MONTH_NAMES: Array[String] = [
 	"", "January", "February", "March", "April", "May", "June",
@@ -19,8 +21,8 @@ const DEFAULT_A2_FOLDER := "res://assets/0.6 atm"
 var selected_config_name: String = "Earth (Default)"
 var planet_folder: String = DEFAULT_EARTH_FOLDER
 var planet_body_name: String = "Earth"
-var planet_sea_level: float = 0.559
-var sc_default_sea_level: float = 0.559
+var planet_sea_level: float = 0.5604
+var sc_default_sea_level: float = 0.5604
 var planet_radius_km: float = 6378.14
 
 # Astronomical & Planetary Time Parameters
@@ -28,6 +30,7 @@ var rotation_period_hours: float = 23.9344694
 var orbital_period_days: float = 365.25636
 var orbital_eccentricity: float = 0.0167
 var is_tidally_locked: bool = false
+var climate_seed: int = 0
 
 var starting_date_str: String = "01/01/12025"
 var starting_day: int = 1
@@ -65,6 +68,11 @@ func _seed_default_configs_if_needed() -> void:
 		var name_str: String = cfg.get("name", "")
 		if name_str == "Earth (Default)":
 			earth_found = true
+			# Upgrade legacy 0.559 Earth datum (sat inside 142/143 shallow-sea dither) to 0.5604
+			if absf(float(cfg.get("sea_level", 0.0)) - 0.559) < 0.0001 and absf(float(cfg.get("sc_default_sea_level", 0.0)) - 0.559) < 0.0001:
+				cfg["sea_level"] = 0.5604
+				cfg["sc_default_sea_level"] = 0.5604
+				save_planet_config(cfg)
 		elif name_str == "A2 (Desert World)":
 			a2_found = true
 		elif name_str.contains("Tidally Locked") or name_str.contains("Eyeball"):
@@ -75,8 +83,8 @@ func _seed_default_configs_if_needed() -> void:
 			"name": "Earth (Default)",
 			"folder": DEFAULT_EARTH_FOLDER,
 			"body_name": "Earth",
-			"sea_level": 0.559,
-			"sc_default_sea_level": 0.559,
+			"sea_level": 0.5604,
+			"sc_default_sea_level": 0.5604,
 			"radius_km": 6378.14,
 			"sc_file": "SolarSys.sc",
 			"bump_texture": "Earth_bump.png",
@@ -282,11 +290,79 @@ func validate_date_string(date_str: String) -> Dictionary:
 	}
 
 
+static func generate_random_climate_seed() -> int:
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	return rng.randi_range(100000000, 999999999)
+
+
+static func inspect_save_file_header(path: String) -> Dictionary:
+	var info := {
+		"valid": false,
+		"save_version": 0,
+		"game_save_version": 1,
+		"game_save_label": "v1 (Pre-Planetary)",
+		"game_version": "legacy",
+		"is_outdated": true,
+		"is_newer": false,
+		"body_name": "",
+		"climate_seed": 0,
+		"region_count": 0
+	}
+	if not FileAccess.file_exists(path):
+		return info
+
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return info
+	var text := f.get_as_text()
+	f.close()
+
+	var parsed = JSON.parse_string(text)
+	if not (parsed is Dictionary):
+		return info
+
+	info["valid"] = true
+	info["save_version"] = int(parsed.get("save_version", 1))
+	var gsv := int(parsed.get("game_save_version", 0))
+	var meta: Dictionary = parsed.get("metadata", {}) if parsed.get("metadata") is Dictionary else {}
+	if gsv <= 0 and meta.has("game_save_version"):
+		gsv = int(meta.get("game_save_version", 0))
+	if gsv <= 0:
+		gsv = 1 # Pre-v2 saves had no in-game save version tag
+	info["game_save_version"] = gsv
+	info["is_outdated"] = gsv < CURRENT_GAME_SAVE_VERSION
+	info["is_newer"] = gsv > CURRENT_GAME_SAVE_VERSION
+	info["game_version"] = str(parsed.get("game_version", "pre-0.0.7"))
+	if parsed.has("game_save_label") and not str(parsed["game_save_label"]).is_empty():
+		info["game_save_label"] = str(parsed["game_save_label"])
+	elif gsv == 1:
+		info["game_save_label"] = "v1 (Legacy)"
+	elif gsv == CURRENT_GAME_SAVE_VERSION:
+		info["game_save_label"] = CURRENT_GAME_SAVE_LABEL
+	else:
+		info["game_save_label"] = "v%d" % gsv
+
+	var world: Dictionary = parsed.get("world", {}) if parsed.get("world") is Dictionary else {}
+	var rt: Dictionary = world.get("planet_runtime", {}) if world.get("planet_runtime") is Dictionary else {}
+	var cur_p: Dictionary = rt.get("current_planet", {}) if rt.get("current_planet") is Dictionary else {}
+	info["body_name"] = str(cur_p.get("body_name", ""))
+	if meta.has("climate_seed"):
+		info["climate_seed"] = int(meta.get("climate_seed", 0))
+	elif rt.has("climate_seed"):
+		info["climate_seed"] = int(rt.get("climate_seed", 0))
+	elif cur_p.has("climate_seed"):
+		info["climate_seed"] = int(cur_p.get("climate_seed", 0))
+	if world.get("regions") is Array:
+		info["region_count"] = (world["regions"] as Array).size()
+	return info
+
+
 # -----------------------------------------------------------------------------
 # ACTIVE SESSION CONFIGURATION
 # -----------------------------------------------------------------------------
 
-func set_session_parameters(cfg: Dictionary, date_result: Dictionary) -> void:
+func set_session_parameters(cfg: Dictionary, date_result: Dictionary, in_climate_seed: Variant = null) -> void:
 	if cfg.has("name"):
 		selected_config_name = str(cfg["name"])
 	if cfg.has("folder"):
@@ -298,11 +374,11 @@ func set_session_parameters(cfg: Dictionary, date_result: Dictionary) -> void:
 	if cfg.has("sc_default_sea_level") and float(cfg["sc_default_sea_level"]) > 0.0:
 		sc_default_sea_level = float(cfg["sc_default_sea_level"])
 	elif cfg.has("body_name") and str(cfg["body_name"]).to_lower().contains("earth"):
-		sc_default_sea_level = 0.559
+		sc_default_sea_level = 0.5604
 	elif cfg.has("body_name") and str(cfg["body_name"]).to_lower().contains("a2"):
 		sc_default_sea_level = 0.183
 	else:
-		sc_default_sea_level = 0.559
+		sc_default_sea_level = 0.5604
 	if cfg.has("radius_km"):
 		planet_radius_km = float(cfg["radius_km"])
 
@@ -324,6 +400,19 @@ func set_session_parameters(cfg: Dictionary, date_result: Dictionary) -> void:
 	else:
 		is_tidally_locked = false
 
+	if in_climate_seed != null:
+		var s_str := str(in_climate_seed).strip_edges()
+		if s_str.is_valid_int():
+			climate_seed = maxi(0, int(s_str))
+		elif not s_str.is_empty():
+			climate_seed = int(abs(s_str.hash()))
+		else:
+			climate_seed = generate_random_climate_seed()
+	elif cfg.has("climate_seed") and int(cfg["climate_seed"]) > 0:
+		climate_seed = int(cfg["climate_seed"])
+	elif climate_seed <= 0:
+		climate_seed = generate_random_climate_seed()
+
 	if date_result.get("valid", false):
 		starting_day = int(date_result["day"])
 		starting_month = int(date_result["month"])
@@ -343,6 +432,7 @@ func get_current_session_config() -> Dictionary:
 		"orbital_period_days": orbital_period_days,
 		"orbital_eccentricity": orbital_eccentricity,
 		"is_tidally_locked": is_tidally_locked,
+		"climate_seed": climate_seed,
 		"starting_date_str": starting_date_str,
 		"starting_day": starting_day,
 		"starting_month": starting_month,
@@ -427,13 +517,13 @@ func sync_from_save_file(path: String) -> bool:
 	if rt.has("sc_default_sea_level") and float(rt["sc_default_sea_level"]) > 0.0:
 		sc_default_sea_level = float(rt["sc_default_sea_level"])
 	elif planet_body_name.to_lower().contains("earth"):
-		sc_default_sea_level = 0.559
+		sc_default_sea_level = 0.5604
 	elif planet_body_name.to_lower().contains("a2"):
 		sc_default_sea_level = 0.183
 	elif current_planet.has("surface_sea_level") and float(current_planet["surface_sea_level"]) > 0.0:
 		sc_default_sea_level = float(current_planet["surface_sea_level"])
 	else:
-		sc_default_sea_level = 0.559
+		sc_default_sea_level = 0.5604
 
 	if rt.has("committed_sea_level"):
 		planet_sea_level = float(rt["committed_sea_level"])
@@ -445,6 +535,16 @@ func sync_from_save_file(path: String) -> bool:
 		var folder_str := bump_str.get_base_dir()
 		if not folder_str.is_empty():
 			planet_folder = folder_str
+
+	var meta: Dictionary = parsed.get("metadata", {}) if parsed.get("metadata") is Dictionary else {}
+	if meta.has("climate_seed"):
+		climate_seed = int(meta.get("climate_seed", 0))
+	elif rt.has("climate_seed"):
+		climate_seed = int(rt.get("climate_seed", 0))
+	elif current_planet.has("climate_seed"):
+		climate_seed = int(current_planet.get("climate_seed", 0))
+	else:
+		climate_seed = 0
 
 	if parsed.has("player_character") and parsed["player_character"] is Dictionary:
 		set_player_character_state(parsed["player_character"])

@@ -1,6 +1,10 @@
 extends AspectRatioContainer
 
 const PortraitCatalogScript := preload("res://UI/Components/Portrait/PortraitCatalog.gd")
+const MAX_SVG_TEX_CACHE := 48
+
+static var _svg_tex_cache: Dictionary = {}
+static var _svg_tex_cache_order: Array[String] = []
 
 ## PortraitView.gd
 ## Reusable 3.5 : 4.5 passport-ratio head-and-shoulders portrait widget rendered from PortraitCatalog SVGs.
@@ -38,15 +42,28 @@ func set_portrait(face: Dictionary, appearance: Dictionary) -> void:
 	var svg := PortraitCatalogScript.build_svg(_pending_face, _pending_appearance)
 	if svg.is_empty():
 		return
+	portrait_texture_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	if svg == _last_svg and portrait_texture_rect.texture != null:
+		return
 	_last_svg = svg
+
+	var cache_key := "%.2f|%s" % [svg_scale, svg]
+	if _svg_tex_cache.has(cache_key):
+		portrait_texture_rect.texture = _svg_tex_cache[cache_key]
+		return
 
 	var img := Image.new()
 	var err := img.load_svg_from_string(svg, svg_scale)
 	if err != OK:
 		push_error("PortraitView: Failed to rasterize portrait SVG (err=%d)" % err)
 		return
-	portrait_texture_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	portrait_texture_rect.texture = ImageTexture.create_from_image(img)
+	var tex := ImageTexture.create_from_image(img)
+	if _svg_tex_cache_order.size() >= MAX_SVG_TEX_CACHE:
+		var evict_key: String = _svg_tex_cache_order.pop_front()
+		_svg_tex_cache.erase(evict_key)
+	_svg_tex_cache[cache_key] = tex
+	_svg_tex_cache_order.append(cache_key)
+	portrait_texture_rect.texture = tex
 
 
 func set_custom_texture(tex: Texture2D) -> void:
@@ -57,6 +74,7 @@ func set_custom_texture(tex: Texture2D) -> void:
 		if _has_pending:
 			set_portrait(_pending_face, _pending_appearance)
 		return
+	_last_svg = ""
 	portrait_texture_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	portrait_texture_rect.texture = tex
 

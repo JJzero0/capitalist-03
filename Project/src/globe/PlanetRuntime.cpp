@@ -1,4 +1,5 @@
 #include "src/globe/PlanetRuntime.h"
+#include "src/globe/PlanetBakeCache.h"
 #include "src/globe/SCBodyReader.h"
 #include "src/simulation/Simulation.h"
 
@@ -192,8 +193,14 @@ IcoSphereGrid make_icosphere_grid(double radius_km, int frequency)
 	grid.vertices.reserve(10 * frequency * frequency + 2);
 	grid.triangles.reserve(20 * frequency * frequency);
 
+	// Only base-icosahedron face boundary vertices (~30*F + 12) can ever be shared across faces;
+	// all interior vertices (~97% of the mesh) are guaranteed unique and bypass hashing completely.
 	std::unordered_map<VertexKey, int, VertexKeyHash> lookup;
-	lookup.reserve(20 * frequency * frequency);
+	lookup.reserve(static_cast<std::size_t>(30 * frequency + 16));
+
+	const int stride = frequency + 1;
+	std::vector<int> point_ids(static_cast<std::size_t>(stride) * static_cast<std::size_t>(stride), 0);
+	const double inv_freq = 1.0 / static_cast<double>(frequency);
 
 	for (const TriangleIndex& face : base.triangles)
 	{
@@ -201,46 +208,53 @@ IcoSphereGrid make_icosphere_grid(double radius_km, int frequency)
 		const Vec3 b = base.vertices[face.b];
 		const Vec3 c = base.vertices[face.c];
 
-		std::vector<std::vector<int>> point_ids;
-		point_ids.resize(frequency + 1);
-
 		for (int i = 0; i <= frequency; ++i)
 		{
-			point_ids[i].resize(frequency - i + 1);
-
-			for (int j = 0; j <= frequency - i; ++j)
+			const int row_off = i * stride;
+			const int j_max = frequency - i;
+			for (int j = 0; j <= j_max; ++j)
 			{
-				const int k = frequency - i - j;
+				const int k = j_max - j;
 
-				Vec3 p = add(
-					add(multiply(a, static_cast<double>(k)),
-						multiply(b, static_cast<double>(i))),
-					multiply(c, static_cast<double>(j))
-				);
-
-				p = multiply(p, 1.0 / static_cast<double>(frequency));
+				Vec3 p{
+					(a.x * k + b.x * i + c.x * j) * inv_freq,
+					(a.y * k + b.y * i + c.y * j) * inv_freq,
+					(a.z * k + b.z * i + c.z * j) * inv_freq
+				};
 				p = normalize_to_radius(p, radius_km);
 
-				point_ids[i][j] = add_unique_vertex(grid, lookup, p);
+				if (i == 0 || j == 0 || k == 0)
+				{
+					point_ids[row_off + j] = add_unique_vertex(grid, lookup, p);
+				}
+				else
+				{
+					const int idx = static_cast<int>(grid.vertices.size());
+					grid.vertices.push_back(p);
+					point_ids[row_off + j] = idx;
+				}
 			}
 		}
 
 		for (int i = 0; i < frequency; ++i)
 		{
-			for (int j = 0; j < frequency - i; ++j)
+			const int row0 = i * stride;
+			const int row1 = (i + 1) * stride;
+			const int j_limit = frequency - i;
+			for (int j = 0; j < j_limit; ++j)
 			{
 				grid.triangles.push_back(TriangleIndex{
-					point_ids[i][j],
-					point_ids[i + 1][j],
-					point_ids[i][j + 1]
+					point_ids[row0 + j],
+					point_ids[row1 + j],
+					point_ids[row0 + j + 1]
 				});
 
-				if (i + j < frequency - 1)
+				if (j < j_limit - 1)
 				{
 					grid.triangles.push_back(TriangleIndex{
-						point_ids[i + 1][j],
-						point_ids[i + 1][j + 1],
-						point_ids[i][j + 1]
+						point_ids[row1 + j],
+						point_ids[row1 + j + 1],
+						point_ids[row0 + j + 1]
 					});
 				}
 			}
@@ -248,6 +262,150 @@ IcoSphereGrid make_icosphere_grid(double radius_km, int frequency)
 	}
 
 	return grid;
+}
+
+int find_nearest_l2_triangle(const IcoSphereGrid& grid, int frequency, const Vec3& unit_dir)
+{
+	const int tri_count = static_cast<int>(grid.triangles.size());
+	if (tri_count <= 0)
+	{
+		return -1;
+	}
+
+	const Vec3 d = normalize(unit_dir);
+
+	// Precompute the 20 base icosahedron face plane-cone normals once (unit sphere, scale-invariant)
+	struct BaseFaceCone
+	{
+		Vec3 n_bc;
+		Vec3 n_ca;
+		Vec3 n_ab;
+	};
+	static const std::vector<BaseFaceCone> kBaseCones = []() {
+		const IcoSphereGrid base = make_base_icosahedron(1.0);
+		auto cross_v = [](const Vec3& u, const Vec3& v) -> Vec3 {
+			return { u.y * v.z - u.z * v.y, u.z * v.x - u.x * v.z, u.x * v.y - u.y * v.x };
+		};
+		auto dot_v = [](const Vec3& u, const Vec3& v) -> double {
+			return u.x * v.x + u.y * v.y + u.z * v.z;
+		};
+		std::vector<BaseFaceCone> cones;
+		cones.reserve(base.triangles.size());
+		for (const auto& f : base.triangles)
+		{
+			const Vec3& va = base.vertices[f.a];
+			const Vec3& vb = base.vertices[f.b];
+			const Vec3& vc = base.vertices[f.c];
+			Vec3 n_bc = cross_v(vb, vc);
+			Vec3 n_ca = cross_v(vc, va);
+			Vec3 n_ab = cross_v(va, vb);
+			if (dot_v(va, n_bc) < 0.0)
+			{
+				n_bc = { -n_bc.x, -n_bc.y, -n_bc.z };
+				n_ca = { -n_ca.x, -n_ca.y, -n_ca.z };
+				n_ab = { -n_ab.x, -n_ab.y, -n_ab.z };
+			}
+			cones.push_back({ n_bc, n_ca, n_ab });
+		}
+		return cones;
+	}();
+
+	auto dot_v = [](const Vec3& u, const Vec3& v) -> double {
+		return u.x * v.x + u.y * v.y + u.z * v.z;
+	};
+
+	auto score_tri = [&](int tid) -> double {
+		const auto& tri = grid.triangles[static_cast<std::size_t>(tid)];
+		const Vec3& a = grid.vertices[static_cast<std::size_t>(tri.a)];
+		const Vec3& b = grid.vertices[static_cast<std::size_t>(tri.b)];
+		const Vec3& c = grid.vertices[static_cast<std::size_t>(tri.c)];
+		const Vec3 ctr = normalize({ a.x + b.x + c.x, a.y + b.y + c.y, a.z + b.z + c.z });
+		return dot_v(ctr, d);
+	};
+
+	// Fast O(1) geodesic face-cone + local (i,j) neighborhood search for standard icosphere grids
+	if (frequency >= 1 && tri_count == 20 * frequency * frequency)
+	{
+		const int tris_per_face = frequency * frequency;
+		int best_id = -1;
+		double best_score = -2.0;
+		const double margin = std::max(0.08, 2.5 / static_cast<double>(frequency));
+
+		for (int f = 0; f < 20; ++f)
+		{
+			const BaseFaceCone& cone = kBaseCones[static_cast<std::size_t>(f)];
+			const double wa = dot_v(d, cone.n_bc);
+			const double wb = dot_v(d, cone.n_ca);
+			const double wc = dot_v(d, cone.n_ab);
+			const double wsum = wa + wb + wc;
+			if (wsum <= 1e-9)
+			{
+				continue;
+			}
+			const double inv_sum = 1.0 / wsum;
+			const double ba = wa * inv_sum;
+			const double bb = wb * inv_sum;
+			const double bc = wc * inv_sum;
+			if (ba < -margin || bb < -margin || bc < -margin)
+			{
+				continue;
+			}
+
+			const int i_ctr = std::clamp(static_cast<int>(std::lround(bb * frequency)), 0, frequency - 1);
+			const int j_ctr = std::clamp(static_cast<int>(std::lround(bc * frequency)), 0, frequency - 1);
+			const int i_lo = std::max(0, i_ctr - 2);
+			const int i_hi = std::min(frequency - 1, i_ctr + 2);
+			const int face_base = f * tris_per_face;
+
+			for (int i = i_lo; i <= i_hi; ++i)
+			{
+				const int j_limit = frequency - i;
+				const int j_c = std::min(j_ctr, j_limit - 1);
+				const int j_lo = std::max(0, j_c - 2);
+				const int j_hi = std::min(j_limit - 1, j_c + 2);
+				const int row_base = face_base + i * (2 * frequency - i);
+				for (int j = j_lo; j <= j_hi; ++j)
+				{
+					const int tid0 = row_base + j * 2;
+					const double sc0 = score_tri(tid0);
+					if (sc0 > best_score)
+					{
+						best_score = sc0;
+						best_id = tid0;
+					}
+					if (j < j_limit - 1)
+					{
+						const int tid1 = tid0 + 1;
+						const double sc1 = score_tri(tid1);
+						if (sc1 > best_score)
+						{
+							best_score = sc1;
+							best_id = tid1;
+						}
+					}
+				}
+			}
+		}
+
+		if (best_id >= 0)
+		{
+			return best_id;
+		}
+	}
+
+	// Fallback brute-force scan for non-standard grids
+	int best_id = -1;
+	double best_score = -2.0;
+	for (int i = 0; i < tri_count; ++i)
+	{
+		const double sc = score_tri(i);
+		if (sc > best_score)
+		{
+			best_score = sc;
+			best_id = i;
+		}
+	}
+	return best_id;
 }
 
 PlanetMeshStats calculate_l2_mesh_stats(double radius_km, double target_side_km)
@@ -303,7 +461,7 @@ bool set_current_planet_config(const PlanetConfig& config)
 
 	PlanetRuntimeState& state = planet_runtime_state();
 	state.current_planet = next_config;
-	state.sc_default_sea_level = next_config.surface_sea_level > 0.0 ? next_config.surface_sea_level : 0.559;
+	state.sc_default_sea_level = next_config.surface_sea_level > 0.0 ? next_config.surface_sea_level : 0.5604;
 	state.current_l2_stats = calculate_l2_mesh_stats(
 		next_config.radius_km,
 		next_config.target_l2_side_km
@@ -311,6 +469,7 @@ bool set_current_planet_config(const PlanetConfig& config)
 	state.has_current_planet_config = true;
 	state.planet_data.reset();
 	clear_region_state(state);
+	shared_planet_bake_cache().invalidate_all();
 
 	return true;
 }
@@ -377,11 +536,17 @@ void commit_sea_level(double sea_level)
 {
 	PlanetRuntimeState& state = planet_runtime_state();
 	state.is_sea_level_committed = true;
-	state.committed_sea_level = std::clamp(sea_level, 0.0, 1.0);
+	const double clamped = std::clamp(sea_level, 0.0, 1.0);
+	const bool sea_changed = std::abs(state.committed_sea_level - clamped) > 1e-6;
+	state.committed_sea_level = clamped;
 	state.current_planet.surface_sea_level = state.committed_sea_level;
 	if (state.planet_data)
 	{
 		const_cast<PlanetData*>(state.planet_data.get())->config.surface_sea_level = state.committed_sea_level;
+	}
+	if (sea_changed)
+	{
+		shared_planet_bake_cache().invalidate_all();
 	}
 }
 
@@ -398,6 +563,30 @@ double default_sc_sea_level()
 bool can_uncommit_sea_level()
 {
 	return true;
+}
+
+PlanetBakeCache& shared_planet_bake_cache()
+{
+	static PlanetBakeCache cache;
+	return cache;
+}
+
+void set_current_planet_climate_seed(std::uint64_t climate_seed)
+{
+	PlanetRuntimeState& state = planet_runtime_state();
+	ensure_current_planet_config();
+	state.current_planet.climate_seed = climate_seed;
+	if (state.planet_data)
+	{
+		const_cast<PlanetData*>(state.planet_data.get())->config.climate_seed = climate_seed;
+	}
+	shared_planet_bake_cache().invalidate_climate();
+}
+
+std::uint64_t current_planet_climate_seed()
+{
+	ensure_current_planet_config();
+	return planet_runtime_state().current_planet.climate_seed;
 }
 
 void uncommit_sea_level()
@@ -609,25 +798,35 @@ RegionCandidate sample_region_candidate(std::shared_ptr<const PlanetData> data,
 	result.center_latitude_deg = std::asin(std::clamp(result.normal.y, -1.0, 1.0)) * 180.0 / kPi;
 	result.center_longitude_deg = std::atan2(result.normal.x, result.normal.z) * 180.0 / kPi;
 	result.sample_subdivisions = subdivisions;
-	result.height_samples.reserve((subdivisions + 1) * (subdivisions + 2) / 2);
+	result.height_samples.reserve(static_cast<std::size_t>((subdivisions + 1) * (subdivisions + 2) / 2));
+	const double radius_km = data->config.radius_km;
+	const double inv_radius = 1.0 / radius_km;
+	const double inv_sub = 1.0 / static_cast<double>(subdivisions);
+	const double inv_tau = 1.0 / (2.0 * kPi);
+	const double inv_pi = 1.0 / kPi;
 	for (int i = 0; i <= subdivisions; ++i)
 		for (int j = 0; j <= subdivisions - i; ++j)
 		{
 			RegionHeightSample sample;
-			sample.bary_b = static_cast<double>(i) / subdivisions;
-			sample.bary_c = static_cast<double>(j) / subdivisions;
+			sample.bary_b = static_cast<double>(i) * inv_sub;
+			sample.bary_c = static_cast<double>(j) * inv_sub;
 			sample.bary_a = 1.0 - sample.bary_b - sample.bary_c;
 			// Radial projection preserves the great-circle triangle boundary, including at the seam/poles.
-			sample.planet_position = normalize_to_radius(add(add(multiply(a, sample.bary_a),
-				multiply(b, sample.bary_b)), multiply(c, sample.bary_c)), data->config.radius_km);
+			const Vec3 raw_pos{
+				a.x * sample.bary_a + b.x * sample.bary_b + c.x * sample.bary_c,
+				a.y * sample.bary_a + b.y * sample.bary_b + c.y * sample.bary_c,
+				a.z * sample.bary_a + b.z * sample.bary_b + c.z * sample.bary_c
+			};
+			const Vec3 direction = normalize(raw_pos);
+			sample.planet_position = Vec3{ direction.x * radius_km, direction.y * radius_km, direction.z * radius_km };
 			const auto local = sub(sample.planet_position, result.center);
 			sample.local_x_km = dot(local, result.tangent_x);
 			sample.local_y_km = dot(local, result.tangent_y);
 			sample.local_z_km = dot(local, result.normal);
-			const auto direction = normalize(sample.planet_position);
-			sample.u = std::atan2(direction.x, direction.z) / (2.0*kPi) + 0.5;
+			(void)inv_radius;
+			sample.u = std::atan2(direction.x, direction.z) * inv_tau + 0.5;
 			sample.u -= std::floor(sample.u);
-			sample.v = 0.5 - std::asin(std::clamp(direction.y, -1.0, 1.0)) / kPi;
+			sample.v = 0.5 - std::asin(std::clamp(direction.y, -1.0, 1.0)) * inv_pi;
 			sample.bump_height = height(sample.u, sample.v);
 			if (!std::isfinite(sample.bump_height) || sample.bump_height < 0.0 || sample.bump_height > 1.0)
 				return {};

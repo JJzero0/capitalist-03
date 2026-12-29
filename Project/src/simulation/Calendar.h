@@ -172,9 +172,9 @@ namespace capitalist
 
 		inline void advance_days(int days)
 		{
-			for (int i = 0; i < days; ++i)
+			if (days > 0)
 			{
-				advance_day();
+				unix_time += static_cast<std::int64_t>(days) * detail::kSecondsPerDay;
 			}
 		}
 
@@ -192,12 +192,12 @@ namespace capitalist
 	inline std::string format_date_holocene(const CalendarDate& date, char separator = '.')
 	{
 		char buffer[32] = { 0 };
-		const int day = date.get_day();
-		const int month = date.get_month();
-		const int h_year = date.get_holocene_year();
+		std::int64_t dummy = 0;
+		const detail::UnpackedCivil civil = detail::civil_from_days(detail::split_unix_time(date.unix_time, dummy));
+		const int h_year = civil.year + 10000;
 		const int abs_year = h_year < 0 ? -h_year : h_year;
 
-		snprintf(buffer, sizeof(buffer), "%02d%c%02d%c%05d", day, separator, month, separator, abs_year);
+		snprintf(buffer, sizeof(buffer), "%02d%c%02d%c%05d", civil.day, separator, civil.month, separator, abs_year);
 		return std::string(buffer);
 	}
 

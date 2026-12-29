@@ -1,6 +1,7 @@
 #pragma once
 
 #include "src/simulation/SimulationTypes.h"
+#include "src/core/ParallelFor.h"
 #include "src/Region/RegionRivers.h"
 
 #include <algorithm>
@@ -53,6 +54,13 @@ struct ErodedRegionField
 
 	planet::Vec3 corners[3]{};
 	double denominator = 1.0;
+	// Precomputed barycentric linear coefficients (eliminates per-sample divisions)
+	double bary_a_x = 0.0;
+	double bary_a_y = 0.0;
+	double bary_b_x = 0.0;
+	double bary_b_y = 0.0;
+	double safe_height_range_m = 10000.0;
+	double inv_safe_height_range_m = 1.0 / 10000.0;
 
 	// Region tangent frame (copied so field is self-contained for fast sampling)
 	planet::Vec3 center{};
@@ -67,6 +75,11 @@ struct ErodedRegionField
 	double max_y_km = 0.0;
 	double inv_span_x = 1.0;
 	double inv_span_y = 1.0;
+	// Precomputed river-grid horizontal bounds in metres
+	double river_min_x_m = 0.0;
+	double river_min_z_m = 0.0;
+	double river_scale_x = 0.0;
+	double river_scale_z = 0.0;
 
 	// Baked physical erosion maps (kBakeRes * kBakeRes)
 	std::vector<float> eroded_delta; // Delta in normalized bump units (negative = carved, positive = deposited)
@@ -76,9 +89,14 @@ struct ErodedRegionField
 	// Compact flattened river segments for fast local distance queries (Godot XZ metres)
 	struct RiverSeg
 	{
-		float x0, z0, x1, z1;
+		float x0, z0, abx, abz;
+		float inv_ab2;
 		float half_w_m;
+		float inv_half_w_m;
 		float bank_w_m;
+		float bank_w_sq;
+		float inv_bank_w_m;
+		float inv_bank_span_m;
 		float carve_m;
 		uint8_t tier;
 	};
@@ -108,28 +126,35 @@ struct ErodedRegionField
 		return h;
 	}
 
-	static inline double hash3(int64_t ix, int64_t iy, int64_t iz, std::uint64_t seed)
+	static inline double mix_hash3(std::uint64_t h)
 	{
-		std::uint64_t x = static_cast<std::uint64_t>(ix) * 0x9E3779B97F4A7C15ull;
-		std::uint64_t y = static_cast<std::uint64_t>(iy) * 0xBF58476D1CE4E5B9ull;
-		std::uint64_t z = static_cast<std::uint64_t>(iz) * 0x94D049BB133111EBull;
-		std::uint64_t h = x ^ y ^ z ^ seed;
 		h = (h ^ (h >> 30)) * 0xBF58476D1CE4E5B9ull;
 		h = (h ^ (h >> 27)) * 0x94D049BB133111EBull;
 		h ^= (h >> 31);
 		return static_cast<double>(h & 0x001FFFFFFFFFFFFFull) * (1.0 / 9007199254740992.0); // [0, 1)
 	}
 
+	static inline double hash3(int64_t ix, int64_t iy, int64_t iz, std::uint64_t seed)
+	{
+		const std::uint64_t x = static_cast<std::uint64_t>(ix) * 0x9E3779B97F4A7C15ull;
+		const std::uint64_t y = static_cast<std::uint64_t>(iy) * 0xBF58476D1CE4E5B9ull;
+		const std::uint64_t z = static_cast<std::uint64_t>(iz) * 0x94D049BB133111EBull;
+		return mix_hash3(x ^ y ^ z ^ seed);
+	}
+
 	// Returns value in [-1, 1] and analytic gradient (gx, gy, gz)
 	static inline double vnoise3d_grad(double x, double y, double z, std::uint64_t seed,
 		double& gx, double& gy, double& gz)
 	{
-		const int64_t ix = static_cast<int64_t>(std::floor(x));
-		const int64_t iy = static_cast<int64_t>(std::floor(y));
-		const int64_t iz = static_cast<int64_t>(std::floor(z));
-		const double fx = x - static_cast<double>(ix);
-		const double fy = y - static_cast<double>(iy);
-		const double fz = z - static_cast<double>(iz);
+		const double flx = std::floor(x);
+		const double fly = std::floor(y);
+		const double flz = std::floor(z);
+		const int64_t ix = static_cast<int64_t>(flx);
+		const int64_t iy = static_cast<int64_t>(fly);
+		const int64_t iz = static_cast<int64_t>(flz);
+		const double fx = x - flx;
+		const double fy = y - fly;
+		const double fz = z - flz;
 
 		// Quintic smoothstep + derivative
 		const double ux = fx * fx * fx * (fx * (fx * 6.0 - 15.0) + 10.0);
@@ -139,14 +164,27 @@ struct ErodedRegionField
 		const double duy = 30.0 * fy * fy * (fy * (fy - 2.0) + 1.0);
 		const double duz = 30.0 * fz * fz * (fz * (fz - 2.0) + 1.0);
 
-		const double a = hash3(ix,     iy,     iz,     seed) * 2.0 - 1.0;
-		const double b = hash3(ix + 1, iy,     iz,     seed) * 2.0 - 1.0;
-		const double c = hash3(ix,     iy + 1, iz,     seed) * 2.0 - 1.0;
-		const double d = hash3(ix + 1, iy + 1, iz,     seed) * 2.0 - 1.0;
-		const double e = hash3(ix,     iy,     iz + 1, seed) * 2.0 - 1.0;
-		const double f = hash3(ix + 1, iy,     iz + 1, seed) * 2.0 - 1.0;
-		const double g = hash3(ix,     iy + 1, iz + 1, seed) * 2.0 - 1.0;
-		const double h = hash3(ix + 1, iy + 1, iz + 1, seed) * 2.0 - 1.0;
+		// Precompute per-axis hash terms (6 multiplies instead of 24; bit-identical to hash3)
+		const std::uint64_t hx0 = static_cast<std::uint64_t>(ix) * 0x9E3779B97F4A7C15ull ^ seed;
+		const std::uint64_t hx1 = static_cast<std::uint64_t>(ix + 1) * 0x9E3779B97F4A7C15ull ^ seed;
+		const std::uint64_t hy0 = static_cast<std::uint64_t>(iy) * 0xBF58476D1CE4E5B9ull;
+		const std::uint64_t hy1 = static_cast<std::uint64_t>(iy + 1) * 0xBF58476D1CE4E5B9ull;
+		const std::uint64_t hz0 = static_cast<std::uint64_t>(iz) * 0x94D049BB133111EBull;
+		const std::uint64_t hz1 = static_cast<std::uint64_t>(iz + 1) * 0x94D049BB133111EBull;
+
+		const std::uint64_t h00 = hx0 ^ hy0;
+		const std::uint64_t h10 = hx1 ^ hy0;
+		const std::uint64_t h01 = hx0 ^ hy1;
+		const std::uint64_t h11 = hx1 ^ hy1;
+
+		const double a = mix_hash3(h00 ^ hz0) * 2.0 - 1.0;
+		const double b = mix_hash3(h10 ^ hz0) * 2.0 - 1.0;
+		const double c = mix_hash3(h01 ^ hz0) * 2.0 - 1.0;
+		const double d = mix_hash3(h11 ^ hz0) * 2.0 - 1.0;
+		const double e = mix_hash3(h00 ^ hz1) * 2.0 - 1.0;
+		const double f = mix_hash3(h10 ^ hz1) * 2.0 - 1.0;
+		const double g = mix_hash3(h01 ^ hz1) * 2.0 - 1.0;
+		const double h = mix_hash3(h11 ^ hz1) * 2.0 - 1.0;
 
 		const double k0 = a;
 		const double k1 = b - a;
@@ -163,10 +201,51 @@ struct ErodedRegionField
 		return k0 + k1 * ux + k2 * uy + k3 * uz + k4 * ux * uy + k5 * uy * uz + k6 * uz * ux + k7 * ux * uy * uz;
 	}
 
+	// Dedicated gradient-free 3D value noise (avoids unused derivative computation during domain warping)
 	static inline double vnoise3d(double x, double y, double z, std::uint64_t seed)
 	{
-		double gx, gy, gz;
-		return vnoise3d_grad(x, y, z, seed, gx, gy, gz);
+		const double flx = std::floor(x);
+		const double fly = std::floor(y);
+		const double flz = std::floor(z);
+		const int64_t ix = static_cast<int64_t>(flx);
+		const int64_t iy = static_cast<int64_t>(fly);
+		const int64_t iz = static_cast<int64_t>(flz);
+		const double fx = x - flx;
+		const double fy = y - fly;
+		const double fz = z - flz;
+
+		const double ux = fx * fx * fx * (fx * (fx * 6.0 - 15.0) + 10.0);
+		const double uy = fy * fy * fy * (fy * (fy * 6.0 - 15.0) + 10.0);
+		const double uz = fz * fz * fz * (fz * (fz * 6.0 - 15.0) + 10.0);
+
+		const std::uint64_t hx0 = static_cast<std::uint64_t>(ix) * 0x9E3779B97F4A7C15ull ^ seed;
+		const std::uint64_t hx1 = static_cast<std::uint64_t>(ix + 1) * 0x9E3779B97F4A7C15ull ^ seed;
+		const std::uint64_t hy0 = static_cast<std::uint64_t>(iy) * 0xBF58476D1CE4E5B9ull;
+		const std::uint64_t hy1 = static_cast<std::uint64_t>(iy + 1) * 0xBF58476D1CE4E5B9ull;
+		const std::uint64_t hz0 = static_cast<std::uint64_t>(iz) * 0x94D049BB133111EBull;
+		const std::uint64_t hz1 = static_cast<std::uint64_t>(iz + 1) * 0x94D049BB133111EBull;
+
+		const std::uint64_t h00 = hx0 ^ hy0;
+		const std::uint64_t h10 = hx1 ^ hy0;
+		const std::uint64_t h01 = hx0 ^ hy1;
+		const std::uint64_t h11 = hx1 ^ hy1;
+
+		const double a = mix_hash3(h00 ^ hz0) * 2.0 - 1.0;
+		const double b = mix_hash3(h10 ^ hz0) * 2.0 - 1.0;
+		const double c = mix_hash3(h01 ^ hz0) * 2.0 - 1.0;
+		const double d = mix_hash3(h11 ^ hz0) * 2.0 - 1.0;
+		const double e = mix_hash3(h00 ^ hz1) * 2.0 - 1.0;
+		const double f = mix_hash3(h10 ^ hz1) * 2.0 - 1.0;
+		const double g = mix_hash3(h01 ^ hz1) * 2.0 - 1.0;
+		const double h = mix_hash3(h11 ^ hz1) * 2.0 - 1.0;
+
+		const double ab = a + (b - a) * ux;
+		const double cd = c + (d - c) * ux;
+		const double ef = e + (f - e) * ux;
+		const double gh = g + (h - g) * ux;
+		const double z0 = ab + (cd - ab) * uy;
+		const double z1 = ef + (gh - ef) * uy;
+		return z0 + (z1 - z0) * uz;
 	}
 
 	// Fast hash-based deterministic RNG (for particle droplet erosion)
@@ -209,10 +288,10 @@ struct ErodedRegionField
 
 	inline double sample_base_bump_xy(double px_km, double py_km, double& out_curvature_km) const
 	{
-		const double ba = ((corners[1].z - corners[2].z) * (px_km - corners[2].x) +
-		                   (corners[2].x - corners[1].x) * (py_km - corners[2].z)) / denominator;
-		const double bb = ((corners[2].z - corners[0].z) * (px_km - corners[2].x) +
-		                   (corners[0].x - corners[2].x) * (py_km - corners[2].z)) / denominator;
+		const double dx = px_km - corners[2].x;
+		const double dy = py_km - corners[2].z;
+		const double ba = bary_a_x * dx + bary_a_y * dy;
+		const double bb = bary_b_x * dx + bary_b_y * dy;
 		const double bc = 1.0 - ba - bb;
 		out_curvature_km = ba * corners[0].y + bb * corners[1].y + bc * corners[2].y;
 		return sample_base_bump_bary(std::clamp(bb, 0.0, 1.0), std::clamp(bc, 0.0, 1.0));
@@ -251,20 +330,22 @@ struct ErodedRegionField
 		river_grid_next.clear();
 		river_grid_seg.clear();
 
+		river_min_x_m = min_x_km * 1000.0;
+		const double max_x_m = max_x_km * 1000.0;
+		river_min_z_m = -max_y_km * 1000.0;
+		const double max_z_m = -min_y_km * 1000.0;
+		const double span_x_m = std::max(1.0, max_x_m - river_min_x_m);
+		const double span_z_m = std::max(1.0, max_z_m - river_min_z_m);
+		river_scale_x = static_cast<double>(kRiverGridRes) / span_x_m;
+		river_scale_z = static_cast<double>(kRiverGridRes) / span_z_m;
+
 		if (rivers.empty()) return;
 
-		const double min_x_m = min_x_km * 1000.0;
-		const double max_x_m = max_x_km * 1000.0;
-		const double min_z_m = -max_y_km * 1000.0;
-		const double max_z_m = -min_y_km * 1000.0;
-		const double span_x_m = std::max(1.0, max_x_m - min_x_m);
-		const double span_z_m = std::max(1.0, max_z_m - min_z_m);
-
 		auto to_gx = [&](double x) {
-			return std::clamp(static_cast<int>(std::floor((x - min_x_m) / span_x_m * kRiverGridRes)), 0, kRiverGridRes - 1);
+			return std::clamp(static_cast<int>(std::floor((x - river_min_x_m) * river_scale_x)), 0, kRiverGridRes - 1);
 		};
 		auto to_gz = [&](double z) {
-			return std::clamp(static_cast<int>(std::floor((z - min_z_m) / span_z_m * kRiverGridRes)), 0, kRiverGridRes - 1);
+			return std::clamp(static_cast<int>(std::floor((z - river_min_z_m) * river_scale_z)), 0, kRiverGridRes - 1);
 		};
 
 		for (const auto& poly : rivers)
@@ -275,16 +356,28 @@ struct ErodedRegionField
 			const float half_w_m = (tier >= 3) ? 65.0f : ((tier == 2) ? 28.0f : 14.0f);
 			const float bank_w_m = (tier >= 3) ? 950.0f : ((tier == 2) ? 520.0f : 260.0f);
 			const float carve_m  = (tier >= 3) ? 40.0f : ((tier == 2) ? 22.0f : 11.0f);
+			const float inv_half_w = 1.0f / std::max(1.0f, half_w_m);
+			const float inv_bank_w = 1.0f / std::max(1.0f, bank_w_m);
+			const float inv_bank_span = 1.0f / std::max(1.0f, bank_w_m - half_w_m);
+			const float bank_w_sq = bank_w_m * bank_w_m;
 
 			for (std::size_t i = 0; i + 1 < poly.points.size(); ++i)
 			{
 				const auto& a = poly.points[i];
 				const auto& b = poly.points[i + 1];
+				const float ax = static_cast<float>(a.x);
+				const float az = static_cast<float>(a.z);
+				const float abx = static_cast<float>(b.x) - ax;
+				const float abz = static_cast<float>(b.z) - az;
+				const float ab2 = abx * abx + abz * abz;
+				const float inv_ab2 = (ab2 > 1e-6f) ? (1.0f / ab2) : 0.0f;
+
 				const int seg_id = static_cast<int>(river_segs.size());
 				river_segs.push_back({
-					static_cast<float>(a.x), static_cast<float>(a.z),
-					static_cast<float>(b.x), static_cast<float>(b.z),
-					half_w_m, bank_w_m, carve_m, static_cast<uint8_t>(tier)
+					ax, az, abx, abz, inv_ab2,
+					half_w_m, inv_half_w,
+					bank_w_m, bank_w_sq, inv_bank_w, inv_bank_span,
+					carve_m, static_cast<uint8_t>(tier)
 				});
 
 				const double pad = static_cast<double>(bank_w_m) + 40.0;
@@ -316,57 +409,56 @@ struct ErodedRegionField
 		out_wetness = 0.0;
 		if (river_segs.empty()) return;
 
-		const double min_x_m = min_x_km * 1000.0;
-		const double max_x_m = max_x_km * 1000.0;
-		const double min_z_m = -max_y_km * 1000.0;
-		const double max_z_m = -min_y_km * 1000.0;
-		const int gx = std::clamp(static_cast<int>(std::floor((x_m - min_x_m) / std::max(1.0, max_x_m - min_x_m) * kRiverGridRes)), 0, kRiverGridRes - 1);
-		const int gz = std::clamp(static_cast<int>(std::floor((z_m - min_z_m) / std::max(1.0, max_z_m - min_z_m) * kRiverGridRes)), 0, kRiverGridRes - 1);
+		const int gx = std::clamp(static_cast<int>(std::floor((x_m - river_min_x_m) * river_scale_x)), 0, kRiverGridRes - 1);
+		const int gz = std::clamp(static_cast<int>(std::floor((z_m - river_min_z_m) * river_scale_z)), 0, kRiverGridRes - 1);
 
 		int node = river_grid_head[gz * kRiverGridRes + gx];
+		if (node < 0) return;
+
+		double best_dist_sq = 1e18;
+		const double xf = x_m;
+		const double zf = z_m;
 		while (node >= 0)
 		{
 			const RiverSeg& s = river_segs[river_grid_seg[node]];
-			const double abx = static_cast<double>(s.x1) - static_cast<double>(s.x0);
-			const double abz = static_cast<double>(s.z1) - static_cast<double>(s.z0);
-			const double ab2 = abx * abx + abz * abz;
-			double t = 0.0;
-			if (ab2 > 1e-6)
-			{
-				t = std::clamp(((x_m - s.x0) * abx + (z_m - s.z0) * abz) / ab2, 0.0, 1.0);
-			}
-			const double cx = s.x0 + abx * t;
-			const double cz = s.z0 + abz * t;
-			const double dx = x_m - cx;
-			const double dz = z_m - cz;
-			const double dist = std::sqrt(dx * dx + dz * dz);
+			const double rx = xf - static_cast<double>(s.x0);
+			const double rz = zf - static_cast<double>(s.z0);
+			const double t = (s.inv_ab2 > 0.0f)
+				? std::clamp((rx * static_cast<double>(s.abx) + rz * static_cast<double>(s.abz)) * static_cast<double>(s.inv_ab2), 0.0, 1.0)
+				: 0.0;
+			const double dx = rx - static_cast<double>(s.abx) * t;
+			const double dz = rz - static_cast<double>(s.abz) * t;
+			const double dist_sq = dx * dx + dz * dz;
 
-			if (dist < out_dist_m)
+			if (dist_sq < best_dist_sq)
 			{
-				out_dist_m = dist;
+				best_dist_sq = dist_sq;
 			}
-			if (dist < static_cast<double>(s.bank_w_m))
+			if (dist_sq < static_cast<double>(s.bank_w_sq))
 			{
-				// Smooth U-shaped channel bed + gentle concave valley slope
+				const double dist = std::sqrt(dist_sq);
 				double carve = 0.0;
 				if (dist <= static_cast<double>(s.half_w_m))
 				{
-					const double u = dist / std::max(1.0, static_cast<double>(s.half_w_m));
-					carve = s.carve_m * (1.0 - 0.18 * u * u);
+					const double u = dist * static_cast<double>(s.inv_half_w_m);
+					carve = static_cast<double>(s.carve_m) * (1.0 - 0.18 * u * u);
 					if (s.tier > out_tier) out_tier = s.tier;
 				}
 				else
 				{
-					const double u = (dist - s.half_w_m) / std::max(1.0, static_cast<double>(s.bank_w_m - s.half_w_m));
-					// Smoothstep valley walls
+					const double u = (dist - static_cast<double>(s.half_w_m)) * static_cast<double>(s.inv_bank_span_m);
 					const double wall = 1.0 - u * u * (3.0 - 2.0 * u);
-					carve = s.carve_m * 0.82 * wall * wall;
+					carve = static_cast<double>(s.carve_m) * 0.82 * wall * wall;
 				}
 				if (carve > out_carve_m) out_carve_m = carve;
-				const double wet = std::clamp(1.0 - dist / static_cast<double>(s.bank_w_m), 0.0, 1.0);
+				const double wet = std::clamp(1.0 - dist * static_cast<double>(s.inv_bank_w_m), 0.0, 1.0);
 				if (wet > out_wetness) out_wetness = wet;
 			}
 			node = river_grid_next[node];
+		}
+		if (best_dist_sq < 1e18)
+		{
+			out_dist_m = std::sqrt(best_dist_sq);
 		}
 	}
 
@@ -390,35 +482,35 @@ struct ErodedRegionField
 
 		// Above sea level factor: 0 in ocean & right at beach, ramps smoothly into land relief
 		const double above_sea = base_bump - sea_level;
-		const double safe_hr = std::max(100.0, height_range_m);
+		const double safe_hr = safe_height_range_m;
 		const double base_elev_m = above_sea * safe_hr;
 
 		// Smooth coastal mask so beaches & ocean floor remain clean and navigable
-		const double land_mask = std::clamp((above_sea - 0.0015) / 0.025, 0.0, 1.0);
+		const double land_mask = std::clamp((above_sea - 0.0015) * (1.0 / 0.025), 0.0, 1.0);
 		const double land_smooth = land_mask * land_mask * (3.0 - 2.0 * land_mask);
-		const double high_mask = std::clamp(above_sea / 0.22, 0.0, 1.0);
+		const double high_mask = std::clamp(above_sea * (1.0 / 0.22), 0.0, 1.0);
 
 		// Baked physical erosion maps (real dendritic gullies + alluvial fans)
 		double e_delta = 0.0, e_dep = 0.0, e_flow = 0.0;
 		sample_baked_maps(px_km, py_km, e_delta, e_dep, e_flow);
 
-		// World planet-space coordinates (km) for seamless cross-triangle micro-terrain
-		const double wx = center.x + px_km * tangent_x.x + py_km * tangent_y.x;
-		const double wy = center.y + px_km * tangent_x.y + py_km * tangent_y.y;
-		const double wz = center.z + px_km * tangent_x.z + py_km * tangent_y.z;
-
 		// Multi-scale gradient-damped eroded fBm + ridged gullies down to ~20m wavelength (10m Nyquist)
-		// (Uses analytic derivatives to suppress high-frequency noise on steep eroded ridges while
-		//  carving crisp dendritic V-valleys and rocky spurs — classic Inigo Quilez eroded fBm!)
 		double micro_m = 0.0;
 		double micro_ridge_factor = 0.0;
 		if (land_smooth > 0.001 && micro_detail_strength > 0.0)
 		{
+			// World planet-space coordinates (km) for seamless cross-triangle micro-terrain
+			const double wx = center.x + px_km * tangent_x.x + py_km * tangent_y.x;
+			const double wy = center.y + px_km * tangent_x.y + py_km * tangent_y.y;
+			const double wz = center.z + px_km * tangent_x.z + py_km * tangent_y.z;
+
 			// Domain warp for natural folded geology
-			const double warp_freq = 0.14; // ~7 km fold scale
-			const double qx = vnoise3d(wx * warp_freq, wy * warp_freq, wz * warp_freq, planet_seed ^ 0xA11CE5u);
-			const double qy = vnoise3d(wx * warp_freq + 3.1, wy * warp_freq - 1.7, wz * warp_freq + 5.3, planet_seed ^ 0xB22DF7u);
-			const double qz = vnoise3d(wx * warp_freq - 2.4, wy * warp_freq + 4.9, wz * warp_freq - 0.8, planet_seed ^ 0xC33EF9u);
+			const double wfx = wx * 0.14;
+			const double wfy = wy * 0.14;
+			const double wfz = wz * 0.14;
+			const double qx = vnoise3d(wfx, wfy, wfz, planet_seed ^ 0xA11CE5u);
+			const double qy = vnoise3d(wfx + 3.1, wfy - 1.7, wfz + 5.3, planet_seed ^ 0xB22DF7u);
+			const double qz = vnoise3d(wfx - 2.4, wfy + 4.9, wfz - 0.8, planet_seed ^ 0xC33EF9u);
 
 			const double swx = wx + qx * 1.15;
 			const double swy = wy + qy * 1.15;
@@ -426,12 +518,15 @@ struct ErodedRegionField
 
 			// Amplitude scales from gentle plains (~28m rolls) to dramatic carved mountain ridges (~340m)
 			const double macro_amp_m = (28.0 + 340.0 * high_mask + 125.0 * e_flow) * land_smooth * micro_detail_strength;
+			const double inv_high = 1.0 - high_mask;
+			const double two_high = 2.0 * high_mask;
+			const double dep_lo = 1.0 - 0.52 * e_dep * 0.3;
+			const double dep_hi = 1.0 - 0.52 * e_dep;
 
 			double sum = 0.0;
 			double freq = 0.35;  // starts ~2.85 km wavelength
 			double amp = 0.55;
 			double dx_acc = 0.0, dy_acc = 0.0, dz_acc = 0.0;
-			// 7 octaves: 2.85km -> 1.4km -> 700m -> 350m -> 175m -> 88m -> 44m -> (8th: 22m!)
 			constexpr int kOctaves = 8;
 			double ridge_acc = 0.0;
 			for (int oct = 0; oct < kOctaves; ++oct)
@@ -439,22 +534,20 @@ struct ErodedRegionField
 				double gx = 0.0, gy = 0.0, gz = 0.0;
 				const double n = vnoise3d_grad(swx * freq, swy * freq, swz * freq,
 					planet_seed + static_cast<std::uint64_t>(oct) * 0x9E3779B9ull, gx, gy, gz);
-				// Ridged fold on higher land creates crisp arêtes & gullies
 				const double abs_n = std::abs(n);
 				const double ridge = 1.0 - abs_n;
 				const double r_sharp = ridge * ridge;
-				const double sgn = (n >= 0.0) ? -1.0 : 1.0;
+				const double g_scale = inv_high + ((n >= 0.0) ? -two_high : two_high) * ridge;
 
-				dx_acc += (gx * (1.0 - high_mask) + gx * sgn * 2.0 * ridge * high_mask);
-				dy_acc += (gy * (1.0 - high_mask) + gy * sgn * 2.0 * ridge * high_mask);
-				dz_acc += (gz * (1.0 - high_mask) + gz * sgn * 2.0 * ridge * high_mask);
+				dx_acc += gx * g_scale;
+				dy_acc += gy * g_scale;
+				dz_acc += gz * g_scale;
 
 				const double grad_mag2 = dx_acc * dx_acc + dy_acc * dy_acc + dz_acc * dz_acc;
 				const double damp = 1.0 / (1.0 + 0.16 * grad_mag2);
 
-				const double h_val = (1.0 - high_mask) * (n * 0.5) + high_mask * (r_sharp - 0.38);
-				// Smooth sediment deposition fills in micro-noise on alluvial fans/plains!
-				const double dep_smooth = 1.0 - 0.52 * e_dep * (oct >= 3 ? 1.0 : 0.3);
+				const double h_val = inv_high * (n * 0.5) + high_mask * (r_sharp - 0.38);
+				const double dep_smooth = (oct >= 3) ? dep_hi : dep_lo;
 				sum += h_val * amp * damp * dep_smooth;
 				if (oct >= 2 && oct <= 5) ridge_acc += r_sharp * amp;
 
@@ -476,18 +569,16 @@ struct ErodedRegionField
 		double elev_m = base_elev_m + (e_delta * safe_hr * erosion_strength) + micro_m;
 		if (above_sea > 0.0 && river_carve_m > 0.0)
 		{
-			// Don't carve inland land arbitrarily far below sea level unless right at river mouth
 			const double max_cut = std::max(0.0, elev_m - std::min(elev_m, -1.5));
 			const double cut = std::min(river_carve_m, max_cut);
 			elev_m -= cut;
-			// Slightly flatten wide river floodplains for natural alluvial banks
 			if (river_wet > 0.15)
 			{
 				e_dep = std::min(1.0, e_dep + river_wet * 0.55);
 			}
 		}
 
-		out.bump = std::clamp(sea_level + elev_m / safe_hr, 0.0, 1.0);
+		out.bump = std::clamp(sea_level + elev_m * inv_safe_height_range_m, 0.0, 1.0);
 		out.y_m = curvature_km * 1000.0 + elev_m;
 		out.deposition = std::clamp(e_dep * (1.0 - 0.35 * micro_ridge_factor), 0.0, 1.0);
 		out.flow = std::clamp(std::max(e_flow, river_wet), 0.0, 1.0);
@@ -563,12 +654,19 @@ inline ErodedRegionField build_eroded_region_field(
 	f.denominator = (f.corners[1].z - f.corners[2].z) * (f.corners[0].x - f.corners[2].x) +
 	                (f.corners[2].x - f.corners[1].x) * (f.corners[0].z - f.corners[2].z);
 	if (std::abs(f.denominator) < 1e-12) return f;
+	const double inv_denom = 1.0 / f.denominator;
+	f.bary_a_x = (f.corners[1].z - f.corners[2].z) * inv_denom;
+	f.bary_a_y = (f.corners[2].x - f.corners[1].x) * inv_denom;
+	f.bary_b_x = (f.corners[2].z - f.corners[0].z) * inv_denom;
+	f.bary_b_y = (f.corners[0].x - f.corners[2].x) * inv_denom;
 
 	f.planet_seed = ErodedRegionField::fnv1a_str(region.body_name);
 	f.sea_level = (region.planet->config.surface_sea_level > 0.0)
 		? region.planet->config.surface_sea_level
 		: capitalist::SEA_LEVEL_BUMP;
 	f.height_range_m = height_range_m;
+	f.safe_height_range_m = std::max(100.0, height_range_m);
+	f.inv_safe_height_range_m = 1.0 / f.safe_height_range_m;
 	f.sample_subdivisions = n;
 	f.center = region.center;
 	f.normal = region.normal;
@@ -609,15 +707,19 @@ inline ErodedRegionField build_eroded_region_field(
 	std::vector<float> dep(N, 0.0f);
 	std::vector<float> flow_acc(N, 0.0f);
 
-	int land_cells = 0;
-	for (int gy = 0; gy < R; ++gy)
+	std::atomic<int> land_cells_atomic{ 0 };
+	const double inv_r_m1 = 1.0 / static_cast<double>(R - 1);
+	capitalist::parallel_for_range(static_cast<std::size_t>(R), 32, [&](std::size_t y_begin, std::size_t y_end) {
+	int local_land = 0;
+	for (int gy = static_cast<int>(y_begin); gy < static_cast<int>(y_end); ++gy)
 	{
-		const double py_km = f.min_y_km + (static_cast<double>(gy) / (R - 1)) * span_y;
+		const double py_km = f.min_y_km + (static_cast<double>(gy) * inv_r_m1) * span_y;
 		for (int gx = 0; gx < R; ++gx)
 		{
-			const double px_km = f.min_x_km + (static_cast<double>(gx) / (R - 1)) * span_x;
+			const double px_km = f.min_x_km + (static_cast<double>(gx) * inv_r_m1) * span_x;
 			double curv = 0.0;
-			double bh = f.sample_base_bump_xy(px_km, py_km, curv);
+			const double base_bh = f.sample_base_bump_xy(px_km, py_km, curv);
+			double bh = base_bh;
 
 			// Seed initial macro ridge detail in world space so erosion has real spurs to carve
 			const double above = bh - f.sea_level;
@@ -636,15 +738,18 @@ inline ErodedRegionField build_eroded_region_field(
 			}
 
 			const int idx = gy * R + gx;
-			h0[idx] = static_cast<float>(f.sample_base_bump_xy(px_km, py_km, curv));
+			h0[idx] = static_cast<float>(base_bh);
 			h[idx] = static_cast<float>(bh);
 			if (bh > f.sea_level + 0.001)
 			{
 				is_land[idx] = 1;
-				++land_cells;
+				++local_land;
 			}
 		}
 	}
+	land_cells_atomic.fetch_add(local_land, std::memory_order_relaxed);
+	});
+	const int land_cells = land_cells_atomic.load(std::memory_order_relaxed);
 
 	if (land_cells > 32)
 	{
@@ -667,7 +772,10 @@ inline ErodedRegionField build_eroded_region_field(
 
 		// --- Pass 1: Priority-Flood + Stream-Power dendritic gully carving ---
 		struct Node { float elev; int idx; bool operator>(const Node& o) const { return elev > o.elev; } };
-		std::priority_queue<Node, std::vector<Node>, std::greater<Node>> pq;
+		std::vector<Node> pq_storage;
+		pq_storage.reserve(N);
+		std::priority_queue<Node, std::vector<Node>, std::greater<Node>> pq(
+			std::greater<Node>{}, std::move(pq_storage));
 		std::vector<uint8_t> vis(N, 0);
 		std::vector<int> parent(N, -1);
 		std::vector<int> order;

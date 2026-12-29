@@ -41,6 +41,7 @@ var last_route_data: Dictionary = {}
 
 var cached_visual_mesh: Mesh
 var cached_visual_vertices: PackedVector3Array
+var cached_visual_indices: PackedInt32Array
 var cached_visual_triangle_centers: PackedVector3Array
 
 
@@ -140,14 +141,20 @@ func is_topmost_window() -> bool:
 	return win.has_focus()
 
 func is_mouse_over_gui(pos: Vector2) -> bool:
+	# Reject inputs whose cursor lies outside this camera's own viewport (e.g. PlanetEditor sidebar)
+	var vp := get_viewport()
+	if vp != null:
+		var vp_rect := vp.get_visible_rect()
+		var vp_mouse := vp.get_mouse_position()
+		if not vp_rect.has_point(vp_mouse):
+			return true
+
 	var win := get_globe_window()
 	if win != null:
-		var top_panel := win.find_child("TopPanel", true, false) as Control
-		if top_panel != null and top_panel.is_visible_in_tree() and top_panel.get_global_rect().has_point(pos):
-			return true
-		var bottom_panel := win.find_child("BottomPanel", true, false) as Control
-		if bottom_panel != null and bottom_panel.is_visible_in_tree() and bottom_panel.get_global_rect().has_point(pos):
-			return true
+		for panel_name in ["TopPanel", "ClimatePanel", "BottomPanel", "EditorTopHUD", "EditorBottomHUD"]:
+			var panel := win.find_child(panel_name, true, false) as Control
+			if panel != null and panel.is_visible_in_tree() and panel.get_global_rect().has_point(pos):
+				return true
 	return false
 
 func _input(event: InputEvent) -> void:
@@ -217,10 +224,13 @@ func _input(event: InputEvent) -> void:
 					clear_selection()
 
 	if event is InputEventMouseMotion:
+		if not dragging and not zooming:
+			return
 		# Safety guard: if not topmost or button is not physically held, dragging/zooming cannot be active
-		if not is_topmost_window() or not Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
+		var topmost := is_topmost_window()
+		if not topmost or not Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
 			dragging = false
-		if not is_topmost_window() or not Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE):
+		if not topmost or not Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE):
 			zooming = false
 
 		if zooming:
@@ -335,10 +345,21 @@ func update_visual_selection(triangle_id: int, extend_selection: bool) -> void:
 	print("Visual selected triangles total: %d (active: %d)" % [visual_selected_triangle_ids.size(), active_triangle_id])
 
 
+# Jenova 0.3.9.9 can leave upper-32-bit garbage when returning C++ `int` to GDScript.
+# Safely decode both legacy 32-bit `int` returns and clean `double`/64-bit returns.
+static func _decode_jenova_int32(raw) -> int:
+	if raw == null:
+		return -1
+	if typeof(raw) == TYPE_FLOAT:
+		return int(round(float(raw)))
+	if typeof(raw) == TYPE_INT:
+		var low32: int = int(raw) & 0xFFFFFFFF
+		return (low32 - 0x100000000) if (low32 & 0x80000000) != 0 else low32
+	return -1
+
+
 func find_visual_triangle_at_screen_position(screen_position: Vector2) -> int:
 	if target == null:
-		return -1
-	if not ensure_visual_triangle_cache():
 		return -1
 
 	var ray_origin_global := project_ray_origin(screen_position)
@@ -346,6 +367,13 @@ func find_visual_triangle_at_screen_position(screen_position: Vector2) -> int:
 	var inverse_transform := target.global_transform.affine_inverse()
 	var ray_origin := inverse_transform * ray_origin_global
 	var ray_direction := (inverse_transform.basis * ray_direction_global).normalized()
+
+	# Fast O(1) geodesic picking in C++ (avoids 25 MB surface_get_arrays + 242k GDScript scan)
+	if target.has_method("pick_triangle_from_ray"):
+		return _decode_jenova_int32(target.call("pick_triangle_from_ray", ray_origin, ray_direction))
+
+	if not ensure_visual_triangle_cache():
+		return -1
 
 	if cached_visual_vertices.is_empty():
 		return -1
@@ -394,19 +422,34 @@ func ensure_visual_triangle_cache() -> bool:
 
 	var arrays: Array = mesh.surface_get_arrays(0)
 	cached_visual_vertices = arrays[Mesh.ARRAY_VERTEX]
-	var triangle_count := int(cached_visual_vertices.size() / 3.0)
+	var raw_indices = arrays[Mesh.ARRAY_INDEX]
+	cached_visual_indices = raw_indices if raw_indices is PackedInt32Array else PackedInt32Array()
+
+	var use_indices := not cached_visual_indices.is_empty()
+	@warning_ignore("integer_division")
+	var triangle_count := (cached_visual_indices.size() / 3) if use_indices else (cached_visual_vertices.size() / 3)
 
 	cached_visual_triangle_centers = PackedVector3Array()
 	cached_visual_triangle_centers.resize(triangle_count)
 
-	for triangle_id in range(triangle_count):
-		var cursor := triangle_id * 3
-		var center := (
-			cached_visual_vertices[cursor] +
-			cached_visual_vertices[cursor + 1] +
-			cached_visual_vertices[cursor + 2]
-		) / 3.0
-		cached_visual_triangle_centers[triangle_id] = center.normalized()
+	if use_indices:
+		for triangle_id in range(triangle_count):
+			var cursor := triangle_id * 3
+			var center := (
+				cached_visual_vertices[cached_visual_indices[cursor]] +
+				cached_visual_vertices[cached_visual_indices[cursor + 1]] +
+				cached_visual_vertices[cached_visual_indices[cursor + 2]]
+			) / 3.0
+			cached_visual_triangle_centers[triangle_id] = center.normalized()
+	else:
+		for triangle_id in range(triangle_count):
+			var cursor := triangle_id * 3
+			var center := (
+				cached_visual_vertices[cursor] +
+				cached_visual_vertices[cursor + 1] +
+				cached_visual_vertices[cursor + 2]
+			) / 3.0
+			cached_visual_triangle_centers[triangle_id] = center.normalized()
 
 	cached_visual_mesh = mesh
 	print("Visual triangle cache ready: %d triangles" % triangle_count)
@@ -463,28 +506,54 @@ func set_highlight_mesh(
 	if not planet is MeshInstance3D:
 		return
 
-	var planet_mesh_instance := planet as MeshInstance3D
-	var source_mesh := planet_mesh_instance.mesh
-	if source_mesh == null or source_mesh.get_surface_count() <= 0:
-		return
-
-	var source_arrays: Array = source_mesh.surface_get_arrays(0)
-	var source_vertices: PackedVector3Array = source_arrays[Mesh.ARRAY_VERTEX]
-
 	var highlight_vertices := PackedVector3Array()
 	var highlight_normals := PackedVector3Array()
 
-	for triangle_id_value in triangle_ids:
-		var triangle_id: int = int(triangle_id_value)
-		var cursor: int = triangle_id * 3
-		if triangle_id < 0 or cursor + 2 >= source_vertices.size():
-			continue
+	if planet.has_method("get_lifted_triangle_mesh_verts"):
+		var packed_ids := PackedInt32Array()
+		packed_ids.resize(triangle_ids.size())
+		for i in range(triangle_ids.size()):
+			packed_ids[i] = int(triangle_ids[i])
+		var raw_mesh = planet.call("get_lifted_triangle_mesh_verts", packed_ids, SELECTION_HIGHLIGHT_LIFT)
+		if raw_mesh is Dictionary:
+			highlight_vertices = raw_mesh.get("vertices", PackedVector3Array())
+			highlight_normals = raw_mesh.get("normals", PackedVector3Array())
+		elif raw_mesh is PackedVector3Array:
+			highlight_vertices = raw_mesh
+		if highlight_normals.size() != highlight_vertices.size():
+			highlight_normals.resize(highlight_vertices.size())
+			for i in range(highlight_vertices.size()):
+				highlight_normals[i] = highlight_vertices[i].normalized()
+	else:
+		var planet_mesh_instance := planet as MeshInstance3D
+		var source_mesh := planet_mesh_instance.mesh
+		if source_mesh == null or source_mesh.get_surface_count() <= 0:
+			return
 
-		for index in range(3):
-			var vertex := source_vertices[cursor + index]
-			var lifted_vertex := vertex.normalized() * (vertex.length() + SELECTION_HIGHLIGHT_LIFT)
-			highlight_vertices.append(lifted_vertex)
-			highlight_normals.append(lifted_vertex.normalized())
+		var source_arrays: Array = source_mesh.surface_get_arrays(0)
+		var source_vertices: PackedVector3Array = source_arrays[Mesh.ARRAY_VERTEX]
+		var raw_indices = source_arrays[Mesh.ARRAY_INDEX]
+		var source_indices: PackedInt32Array = raw_indices if raw_indices is PackedInt32Array else PackedInt32Array()
+		var use_indices := not source_indices.is_empty()
+
+		for triangle_id_value in triangle_ids:
+			var triangle_id: int = int(triangle_id_value)
+			var cursor: int = triangle_id * 3
+			if triangle_id < 0:
+				continue
+			if use_indices:
+				if cursor + 2 >= source_indices.size():
+					continue
+			else:
+				if cursor + 2 >= source_vertices.size():
+					continue
+
+			for index in range(3):
+				var v_idx: int = source_indices[cursor + index] if use_indices else (cursor + index)
+				var vertex := source_vertices[v_idx]
+				var lifted_vertex := vertex.normalized() * (vertex.length() + SELECTION_HIGHLIGHT_LIFT)
+				highlight_vertices.append(lifted_vertex)
+				highlight_normals.append(lifted_vertex.normalized())
 
 	if highlight_vertices.is_empty():
 		clear_highlight_mesh(planet, highlight_name)
@@ -550,27 +619,22 @@ func request_activate_region(triangle_id: int) -> void:
 
 func _on_triangle_double_clicked(triangle_id: int) -> void:
 	stop_dragging()
-	if not enable_triangle_selection or not enable_region_activation or target == null:
+	if not enable_triangle_selection or not enable_region_activation or target == null or triangle_id < 0:
 		return
 
-	var active_ids: PackedInt32Array = []
-	if target.has_method("get_active_triangle_ids"):
+	var region_idx: int = -1
+	if target.has_method("get_active_region_index_for_triangle"):
+		region_idx = _decode_jenova_int32(target.call("get_active_region_index_for_triangle", triangle_id))
+
+	if region_idx < 0 and target.has_method("get_active_triangle_ids"):
 		var raw_ids = target.call("get_active_triangle_ids")
 		if raw_ids is PackedInt32Array or raw_ids is Array:
-			active_ids = raw_ids
+			for i in range(raw_ids.size()):
+				if int(raw_ids[i]) == triangle_id:
+					region_idx = i
+					break
 
-	var active_index: int = -1
-	for i in range(active_ids.size()):
-		if active_ids[i] == triangle_id:
-			active_index = i
-			break
-
-	if active_index >= 0:
-		var region_idx: int = active_index
-		if target.has_method("get_active_region_index_for_triangle"):
-			var raw = target.call("get_active_region_index_for_triangle", triangle_id)
-			if raw != null and (typeof(raw) == TYPE_INT or typeof(raw) == TYPE_FLOAT) and int(raw) >= 0:
-				region_idx = int(raw)
+	if region_idx >= 0:
 		open_region_view(region_idx)
 	else:
 		request_activate_region(triangle_id)
@@ -752,35 +816,56 @@ func set_active_regions_mesh(
 		clear_highlight_mesh(planet, ACTIVE_REGIONS_HIGHLIGHT_NAME)
 		return
 
-	var planet_mesh_instance := planet as MeshInstance3D
-	var source_mesh := planet_mesh_instance.mesh
-	if source_mesh == null or source_mesh.get_surface_count() <= 0:
-		return
-
-	var source_arrays: Array = source_mesh.surface_get_arrays(0)
-	var source_vertices: PackedVector3Array = source_arrays[Mesh.ARRAY_VERTEX]
-
 	var line_vertices := PackedVector3Array()
 
-	for triangle_id in triangle_ids:
-		var cursor: int = triangle_id * 3
-		if triangle_id < 0 or cursor + 2 >= source_vertices.size():
-			continue
+	if planet.has_method("get_lifted_triangle_wire_verts"):
+		var raw_wire = planet.call("get_lifted_triangle_wire_verts", triangle_ids, ACTIVE_REGIONS_LIFT)
+		if raw_wire is Dictionary:
+			line_vertices = raw_wire.get("vertices", PackedVector3Array())
+		elif raw_wire is PackedVector3Array:
+			line_vertices = raw_wire
+	else:
+		var planet_mesh_instance := planet as MeshInstance3D
+		var source_mesh := planet_mesh_instance.mesh
+		if source_mesh == null or source_mesh.get_surface_count() <= 0:
+			return
 
-		var v0 := source_vertices[cursor]
-		var v1 := source_vertices[cursor + 1]
-		var v2 := source_vertices[cursor + 2]
+		var source_arrays: Array = source_mesh.surface_get_arrays(0)
+		var source_vertices: PackedVector3Array = source_arrays[Mesh.ARRAY_VERTEX]
+		var raw_indices = source_arrays[Mesh.ARRAY_INDEX]
+		var source_indices: PackedInt32Array = raw_indices if raw_indices is PackedInt32Array else PackedInt32Array()
+		var use_indices := not source_indices.is_empty()
 
-		var l0 := v0.normalized() * (v0.length() + ACTIVE_REGIONS_LIFT)
-		var l1 := v1.normalized() * (v1.length() + ACTIVE_REGIONS_LIFT)
-		var l2 := v2.normalized() * (v2.length() + ACTIVE_REGIONS_LIFT)
+		for triangle_id in triangle_ids:
+			var cursor: int = triangle_id * 3
+			if triangle_id < 0:
+				continue
+			var v0: Vector3
+			var v1: Vector3
+			var v2: Vector3
+			if use_indices:
+				if cursor + 2 >= source_indices.size():
+					continue
+				v0 = source_vertices[source_indices[cursor]]
+				v1 = source_vertices[source_indices[cursor + 1]]
+				v2 = source_vertices[source_indices[cursor + 2]]
+			else:
+				if cursor + 2 >= source_vertices.size():
+					continue
+				v0 = source_vertices[cursor]
+				v1 = source_vertices[cursor + 1]
+				v2 = source_vertices[cursor + 2]
 
-		line_vertices.append(l0)
-		line_vertices.append(l1)
-		line_vertices.append(l1)
-		line_vertices.append(l2)
-		line_vertices.append(l2)
-		line_vertices.append(l0)
+			var l0 := v0.normalized() * (v0.length() + ACTIVE_REGIONS_LIFT)
+			var l1 := v1.normalized() * (v1.length() + ACTIVE_REGIONS_LIFT)
+			var l2 := v2.normalized() * (v2.length() + ACTIVE_REGIONS_LIFT)
+
+			line_vertices.append(l0)
+			line_vertices.append(l1)
+			line_vertices.append(l1)
+			line_vertices.append(l2)
+			line_vertices.append(l2)
+			line_vertices.append(l0)
 
 	if line_vertices.is_empty():
 		clear_highlight_mesh(planet, ACTIVE_REGIONS_HIGHLIGHT_NAME)

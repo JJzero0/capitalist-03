@@ -22,6 +22,7 @@
 
 
 //C++ added libraries
+#include <algorithm>
 #include <string>
 #include <random>
 #include <cstdint>
@@ -41,6 +42,8 @@
 #include <src/Region/RegionTerrainField.h>
 #include <src/Region/RegionRivers.h>
 #include <src/Region/RegionCityGrid.h>
+#include <src/core/ParallelFor.h>
+#include <src/globe/PlanetBakeCache.h>
 #include <src/globe/PlanetRuntime.h>
 #include <src/globe/SCBodyReader.h>
 #include <src/ui/TableData.h>
@@ -58,7 +61,6 @@ static Control* root_node = nullptr;
 static Control* clock_node = nullptr;
 
 static Ref<PackedScene> table_scene;
-static std::vector<Control*> table_windows;
 static int table_spawn_count = 0;
 
 static Ref<PackedScene> globe_window_scene;
@@ -86,6 +88,241 @@ static bool has_unsaved_changes = true;
 static std::uint64_t state_revision = 1;
 static std::string loaded_planet_folder;
 static std::string loaded_planet_body;
+
+namespace
+{
+struct ErodedFieldCacheEntry
+{
+	std::uint64_t key = 0;
+	capitalist::ErodedRegionField field;
+	std::vector<capitalist::RegionRiverPolyline> rivers;
+};
+static std::unordered_map<int, ErodedFieldCacheEntry> g_eroded_field_cache;
+static constexpr std::size_t kMaxErodedFieldCacheEntries = 8;
+
+inline void clear_eroded_field_cache()
+{
+	g_eroded_field_cache.clear();
+}
+
+inline bool bake_current_planet_for_session()
+{
+	const auto data = capitalist::planet::current_planet_data();
+	if (!data)
+	{
+		return false;
+	}
+	const double active_sea = capitalist::planet::is_sea_level_committed()
+		? capitalist::planet::committed_sea_level()
+		: (data->config.surface_sea_level > 0.0 ? data->config.surface_sea_level : capitalist::planet::default_sc_sea_level());
+
+	double nav_ms = 0.0;
+	bool nav_cached = false;
+	std::string cache_path;
+	const bool nav_ok = capitalist::planet::ensure_shared_nav_graph_baked(
+		active_sea, nullptr, nullptr, &nav_ms, &nav_cached, &cache_path);
+
+	double clim_ms = 0.0;
+	bool clim_rebuilt = false;
+	const bool clim_ok = nav_ok && capitalist::planet::ensure_shared_climate_baked(
+		active_sea, nullptr, nullptr, &clim_ms, &clim_rebuilt);
+
+	if (clim_ok)
+	{
+		const auto& cf = capitalist::planet::shared_planet_bake_cache().climate_field;
+		Output(
+			"Session planet pre-baked: %s (%d tris, sea=%.5f, seed=%llu | nav=%.1f ms [%s], climate=%.1f ms)",
+			cf.body_name.c_str(),
+			cf.triangle_count,
+			active_sea,
+			static_cast<unsigned long long>(cf.profile.input_climate_seed),
+			nav_ms,
+			nav_cached ? "cached" : "baked",
+			clim_ms
+		);
+	}
+	else
+	{
+		Output("Session planet pre-bake skipped/incomplete for %s (nav=%d, climate=%d)",
+			data->config.body_name.c_str(), nav_ok ? 1 : 0, clim_ok ? 1 : 0);
+	}
+	return clim_ok;
+}
+
+inline Color sample_elevation_color_cpp(float h, float sea_lvl)
+{
+	const Color kOceanDeep(0.035f, 0.094f, 0.200f, 1.0f);
+	const Color kOceanMid(0.090f, 0.320f, 0.550f, 1.0f);
+	const Color kOceanShallow(0.250f, 0.720f, 0.850f, 1.0f);
+	const Color kLandBeach(0.820f, 0.740f, 0.440f, 1.0f);
+	const Color kLandCoast(0.380f, 0.560f, 0.200f, 1.0f);
+	const Color kLandPlains(0.440f, 0.620f, 0.280f, 1.0f);
+	const Color kLandFoothills(0.680f, 0.580f, 0.320f, 1.0f);
+	const Color kLandMountains(0.480f, 0.320f, 0.200f, 1.0f);
+	const Color kLandAlpine(0.380f, 0.380f, 0.420f, 1.0f);
+	const Color kLandSnow(0.950f, 0.970f, 1.000f, 1.0f);
+
+	auto lerp_c = [](const Color& a, const Color& b, float t) -> Color {
+		return Color(
+			a.r + (b.r - a.r) * t,
+			a.g + (b.g - a.g) * t,
+			a.b + (b.b - a.b) * t,
+			1.0f);
+	};
+
+	if (h < sea_lvl)
+	{
+		const float denom = sea_lvl > 0.0001f ? sea_lvl : 0.0001f;
+		const float depth_ratio = std::clamp(h / denom, 0.0f, 1.0f);
+		if (depth_ratio < 0.60f)
+		{
+			return lerp_c(kOceanDeep, kOceanMid, depth_ratio * (1.0f / 0.60f));
+		}
+		return lerp_c(kOceanMid, kOceanShallow, (depth_ratio - 0.60f) * (1.0f / 0.40f));
+	}
+	const float elev_range = (1.0f - sea_lvl) > 0.0001f ? (1.0f - sea_lvl) : 0.0001f;
+	const float elev_ratio = std::clamp((h - sea_lvl) / elev_range, 0.0f, 1.0f);
+	if (elev_ratio < 0.0035f)
+	{
+		return lerp_c(kLandBeach, kLandCoast, elev_ratio * (1.0f / 0.0035f));
+	}
+	if (elev_ratio < 0.06f)
+	{
+		return lerp_c(kLandCoast, kLandPlains, (elev_ratio - 0.0035f) * (1.0f / (0.06f - 0.0035f)));
+	}
+	if (elev_ratio < 0.28f)
+	{
+		return lerp_c(kLandPlains, kLandFoothills, (elev_ratio - 0.06f) * (1.0f / (0.28f - 0.06f)));
+	}
+	if (elev_ratio < 0.55f)
+	{
+		return lerp_c(kLandFoothills, kLandMountains, (elev_ratio - 0.28f) * (1.0f / (0.55f - 0.28f)));
+	}
+	if (elev_ratio < 0.82f)
+	{
+		return lerp_c(kLandMountains, kLandAlpine, (elev_ratio - 0.55f) * (1.0f / (0.82f - 0.55f)));
+	}
+	return lerp_c(kLandAlpine, kLandSnow, (elev_ratio - 0.82f) * (1.0f / (1.0f - 0.82f)));
+}
+
+inline PackedColorArray build_elevation_colors(const std::vector<double>& height_factors, double sea_level)
+{
+	const int64_t count = static_cast<int64_t>(height_factors.size());
+	PackedColorArray colors;
+	colors.resize(count);
+	Color* cptr = colors.ptrw();
+	const float sea_f = static_cast<float>(sea_level);
+	capitalist::parallel_for_range(static_cast<std::size_t>(count), 4096, [&](std::size_t begin, std::size_t end) {
+		for (std::size_t i = begin; i < end; ++i)
+		{
+			cptr[static_cast<int64_t>(i)] = sample_elevation_color_cpp(static_cast<float>(height_factors[i]), sea_f);
+		}
+	});
+	return colors;
+}
+
+inline void fill_eroded_mesh_arrays(
+	const capitalist::RegionErodedMesh& eroded,
+	double sea_level,
+	PackedVector3Array& vertices,
+	PackedVector3Array& normals,
+	PackedVector2Array& uvs,
+	PackedFloat32Array& height_factors,
+	PackedColorArray& colors)
+{
+	const auto& mesh = eroded.mesh;
+	const int64_t vcount = static_cast<int64_t>(mesh.vertices.size());
+	vertices.resize(vcount);
+	normals.resize(vcount);
+	uvs.resize(vcount);
+	height_factors.resize(vcount);
+	colors.resize(vcount);
+
+	Vector3* vptr = vertices.ptrw();
+	Vector3* nptr = normals.ptrw();
+	Vector2* uptr = uvs.ptrw();
+	float* hfptr = height_factors.ptrw();
+	Color* cptr = colors.ptrw();
+	const float sea_f = static_cast<float>(sea_level);
+
+	capitalist::parallel_for_range(static_cast<std::size_t>(vcount), 4096, [&](std::size_t begin, std::size_t end) {
+		for (std::size_t idx = begin; idx < end; ++idx)
+		{
+			const int64_t i = static_cast<int64_t>(idx);
+			const auto& v = mesh.vertices[idx];
+			const auto& nm = mesh.normals[idx];
+			const float hf = static_cast<float>(mesh.height_factors[idx]);
+			vptr[i] = Vector3(static_cast<real_t>(v.x), static_cast<real_t>(v.y), static_cast<real_t>(v.z));
+			nptr[i] = Vector3(static_cast<real_t>(nm.x), static_cast<real_t>(nm.y), static_cast<real_t>(nm.z));
+			uptr[i] = Vector2(eroded.uv_x[idx], eroded.uv_y[idx]);
+			hfptr[i] = hf;
+			cptr[i] = sample_elevation_color_cpp(hf, sea_f);
+		}
+	});
+}
+
+inline void fill_city_mesh_arrays(
+	const capitalist::RegionTerrainMesh& mesh,
+	double sea_level,
+	PackedVector3Array& vertices,
+	PackedVector3Array& normals,
+	PackedFloat32Array& height_factors,
+	PackedColorArray& colors)
+{
+	const int64_t vcount = static_cast<int64_t>(mesh.vertices.size());
+	vertices.resize(vcount);
+	normals.resize(vcount);
+	height_factors.resize(vcount);
+	colors.resize(vcount);
+
+	Vector3* vptr = vertices.ptrw();
+	Vector3* nptr = normals.ptrw();
+	float* hfptr = height_factors.ptrw();
+	Color* cptr = colors.ptrw();
+	const float sea_f = static_cast<float>(sea_level);
+
+	capitalist::parallel_for_range(static_cast<std::size_t>(vcount), 4096, [&](std::size_t begin, std::size_t end) {
+		for (std::size_t idx = begin; idx < end; ++idx)
+		{
+			const int64_t i = static_cast<int64_t>(idx);
+			const auto& v = mesh.vertices[idx];
+			const auto& nm = mesh.normals[idx];
+			const float hf = static_cast<float>(mesh.height_factors[idx]);
+			vptr[i] = Vector3(static_cast<real_t>(v.x), static_cast<real_t>(v.y), static_cast<real_t>(v.z));
+			nptr[i] = Vector3(static_cast<real_t>(nm.x), static_cast<real_t>(nm.y), static_cast<real_t>(nm.z));
+			hfptr[i] = hf;
+			cptr[i] = sample_elevation_color_cpp(hf, sea_f);
+		}
+	});
+}
+
+inline PackedVector2Array build_grid_uvs(int divs, int64_t expected_count)
+{
+	PackedVector2Array uvs;
+	if (divs <= 0)
+	{
+		return uvs;
+	}
+	const int stride = divs + 1;
+	if (static_cast<int64_t>(stride) * static_cast<int64_t>(stride) != expected_count)
+	{
+		return uvs;
+	}
+	uvs.resize(expected_count);
+	Vector2* uptr = uvs.ptrw();
+	const float inv_divs = 1.0f / static_cast<float>(divs);
+	for (int j = 0; j < stride; ++j)
+	{
+		const float v_frac = static_cast<float>(j) * inv_divs;
+		const int64_t row_offset = static_cast<int64_t>(j) * stride;
+		for (int i = 0; i < stride; ++i)
+		{
+			uptr[row_offset + i] = Vector2(static_cast<float>(i) * inv_divs, v_frac);
+		}
+	}
+	return uvs;
+}
+} // anonymous namespace
 
 // Jenova Script Block Start
 JENOVA_SCRIPT_BEGIN
@@ -191,9 +428,9 @@ void process_warp()
 	}
 }
 
-int get_state_revision()
+double get_state_revision()
 {
-	return static_cast<int>(state_revision);
+	return static_cast<double>(state_revision);
 }
 
 String get_game_date_text()
@@ -221,6 +458,8 @@ Dictionary get_session_planet_state()
 	state["l2_frequency"] = stats.frequency;
 	state["l2_triangle_count"] = stats.actual_triangle_count;
 	state["active_region_count"] = static_cast<int>(sim.world.regions.size());
+	state["climate_seed"] = String::num_uint64(cfg.climate_seed);
+	state["game_save_version"] = sim.world.metadata.game_save_version;
 	state["state_revision"] = static_cast<int>(state_revision);
 	return state;
 }
@@ -333,8 +572,13 @@ bool initialize_session(String json_path)
 	state_revision += 1;
 	loaded_planet_folder.clear();
 	loaded_planet_body = capitalist::planet::current_planet_config().body_name;
+	clear_eroded_field_cache();
+	bake_current_planet_for_session();
 	refresh_all_open_ui();
-	Output("Game loaded from %s", json_path.utf8().get_data());
+	Output("Game loaded from %s (save v%d, climate_seed=%llu)",
+		json_path.utf8().get_data(),
+		sim.world.metadata.game_save_version,
+		static_cast<unsigned long long>(sim.world.metadata.climate_seed));
 	return true;
 }
 void open_globe_window()
@@ -377,54 +621,22 @@ void refresh_table_data(Variant table_value)
 	}
 
 	const String category = table->get("current_category");
-	Array columns;
 	Array rows;
-
-	auto add_column = [&](const String& key, const String& title)
-	{
-		Dictionary column;
-		column["key"] = key;
-		column["title"] = title;
-		column["width"] = 120;
-		columns.append(column);
-	};
 
 	if (category == "entities")
 	{
-		add_column("id", "ID");
-		add_column("type", "TYPE");
-		add_column("balance_cents", "BALANCE");
-		add_column("active", "ACTIVE");
-
 		rows = capitalist::ui::build_entity_rows(sim.world);
 	}
 	else if (category == "regions")
 	{
-		add_column("name", "NAME");
-		add_column("planet", "PLANET");
-		add_column("triangle_id", "REGION ID");
-		add_column("samples", "SAMPLES");
-		add_column("base_edge", "BASE EDGE");
-
 		rows = capitalist::ui::build_region_rows(sim.world);
 	}
 	else if (category == "cities")
 	{
-		add_column("name", "CITY TILE");
-		add_column("planet", "PLANET");
-		add_column("region", "REGION");
-		add_column("size", "SIZE");
-		add_column("type", "TYPE");
-		add_column("status", "STATUS");
-
 		rows = capitalist::ui::build_city_rows(sim.world);
 	}
 	else if (category == "transactions")
 	{
-		add_column("id", "ID");
-		add_column("total_amount_cents", "AMOUNT");
-		add_column("status", "STATUS");
-
 		for (const auto& order : sim.world.transactions.orders)
 		{
 			Dictionary row;
@@ -481,34 +693,41 @@ Dictionary get_region_terrain(int region_index, double height_range_m)
 		return result;
 	}
 
+	const int64_t vcount = static_cast<int64_t>(mesh.vertices.size());
 	PackedVector3Array vertices;
 	PackedInt32Array indices;
 	PackedFloat32Array height_factors;
-	vertices.resize(static_cast<int64_t>(mesh.vertices.size()));
+	vertices.resize(vcount);
 	height_factors.resize(static_cast<int64_t>(mesh.height_factors.size()));
-	for (std::size_t i = 0; i < mesh.vertices.size(); ++i)
+	Vector3* vptr = vertices.ptrw();
+	float* hfptr = height_factors.ptrw();
+	for (int64_t i = 0; i < vcount; ++i)
 	{
-		const auto& v = mesh.vertices[i];
-		vertices.set(static_cast<int64_t>(i), Vector3(
-			static_cast<real_t>(v.x), static_cast<real_t>(v.y), static_cast<real_t>(v.z)));
-		height_factors.set(static_cast<int64_t>(i), static_cast<float>(mesh.height_factors[i]));
+		const auto& v = mesh.vertices[static_cast<std::size_t>(i)];
+		vptr[i] = Vector3(
+			static_cast<real_t>(v.x), static_cast<real_t>(v.y), static_cast<real_t>(v.z));
+		hfptr[i] = static_cast<float>(mesh.height_factors[static_cast<std::size_t>(i)]);
 	}
 	indices.resize(static_cast<int64_t>(mesh.indices.size()));
-	for (std::size_t i = 0; i < mesh.indices.size(); ++i)
+	static_assert(sizeof(int) == sizeof(int32_t), "Expected 32-bit int indices");
+	if (!mesh.indices.empty())
 	{
-		indices.set(static_cast<int64_t>(i), mesh.indices[i]);
+		std::memcpy(indices.ptrw(), mesh.indices.data(), mesh.indices.size() * sizeof(int32_t));
 	}
+
+	const double region_sea_level = (region.planet && region.planet->config.surface_sea_level > 0.0)
+		? region.planet->config.surface_sea_level
+		: 0.559;
+	PackedColorArray colors = build_elevation_colors(mesh.height_factors, region_sea_level);
 
 	result["vertices"] = vertices;
 	result["indices"] = indices;
 	result["height_factors"] = height_factors;
+	result["colors"] = colors;
 	result["triangle_id"] = region.triangle_id;
 	result["body_name"] = String::utf8(region.body_name.c_str());
 	result["base_edge_index"] = region.base_edge_index;
 	result["base_edge_name"] = String::utf8(capitalist::get_base_edge_name(region.base_edge_index).c_str());
-	const double region_sea_level = (region.planet && region.planet->config.surface_sea_level > 0.0)
-		? region.planet->config.surface_sea_level
-		: 0.559;
 	result["sea_level"] = region_sea_level;
 
 	const auto dot = [](capitalist::planet::Vec3 a, capitalist::planet::Vec3 b) {
@@ -573,13 +792,6 @@ Dictionary get_region_terrain(int region_index, double height_range_m)
 
 namespace
 {
-struct ErodedFieldCacheEntry
-{
-	std::uint64_t key = 0;
-	capitalist::ErodedRegionField field;
-};
-static std::unordered_map<int, ErodedFieldCacheEntry> g_eroded_field_cache;
-
 std::vector<capitalist::RegionRiverPortal> parse_river_portals(Array raw_portals)
 {
 	std::vector<capitalist::RegionRiverPortal> portals;
@@ -634,6 +846,14 @@ std::uint64_t hash_eroded_field_key(
 		h ^= v;
 		h *= 1099511628211ull;
 	};
+	for (unsigned char c : region.body_name)
+	{
+		mix(static_cast<std::uint64_t>(c));
+	}
+	const double sea_level = (region.planet && region.planet->config.surface_sea_level > 0.0)
+		? region.planet->config.surface_sea_level
+		: 0.559;
+	mix(static_cast<std::uint64_t>(std::llround(sea_level * 100000.0)));
 	mix(static_cast<std::uint64_t>(region.triangle_id));
 	mix(static_cast<std::uint64_t>(region.sample_subdivisions));
 	mix(static_cast<std::uint64_t>(std::llround(height_range_m * 10.0)));
@@ -649,7 +869,7 @@ std::uint64_t hash_eroded_field_key(
 	return h;
 }
 
-const capitalist::ErodedRegionField& get_or_build_eroded_field(
+const ErodedFieldCacheEntry& get_or_build_eroded_entry(
 	int region_index,
 	const capitalist::RegionData& region,
 	double height_range_m,
@@ -660,14 +880,28 @@ const capitalist::ErodedRegionField& get_or_build_eroded_field(
 	auto it = g_eroded_field_cache.find(region_index);
 	if (it != g_eroded_field_cache.end() && it->second.key == key && it->second.field.valid)
 	{
-		return it->second.field;
+		return it->second;
 	}
-	const auto rivers = capitalist::build_region_rivers(region, height_range_m, portals);
+	if (it == g_eroded_field_cache.end() && g_eroded_field_cache.size() >= kMaxErodedFieldCacheEntries)
+	{
+		g_eroded_field_cache.clear();
+	}
 	ErodedFieldCacheEntry entry;
 	entry.key = key;
-	entry.field = capitalist::build_eroded_region_field(region, height_range_m, rivers, erosion_strength, 1.0);
-	g_eroded_field_cache[region_index] = std::move(entry);
-	return g_eroded_field_cache[region_index].field;
+	entry.rivers = capitalist::build_region_rivers(region, height_range_m, portals);
+	entry.field = capitalist::build_eroded_region_field(region, height_range_m, entry.rivers, erosion_strength, 1.0);
+	auto [inserted_it, _] = g_eroded_field_cache.insert_or_assign(region_index, std::move(entry));
+	return inserted_it->second;
+}
+
+const capitalist::ErodedRegionField& get_or_build_eroded_field(
+	int region_index,
+	const capitalist::RegionData& region,
+	double height_range_m,
+	const std::vector<capitalist::RegionRiverPortal>& portals,
+	double erosion_strength)
+{
+	return get_or_build_eroded_entry(region_index, region, height_range_m, portals, erosion_strength).field;
 }
 } // anonymous namespace
 
@@ -695,36 +929,17 @@ Dictionary get_region_terrain_eroded(int region_index, double height_range_m, Ar
 		return result;
 	}
 
-	const int64_t vcount = static_cast<int64_t>(mesh.vertices.size());
 	PackedVector3Array vertices;
 	PackedVector3Array normals;
 	PackedVector2Array uvs;
 	PackedInt32Array indices;
 	PackedFloat32Array height_factors;
-	PackedColorArray erosion_attrs;
-	vertices.resize(vcount);
-	normals.resize(vcount);
-	uvs.resize(vcount);
-	height_factors.resize(vcount);
-	erosion_attrs.resize(vcount);
-	for (int64_t i = 0; i < vcount; ++i)
-	{
-		const auto& v = mesh.vertices[static_cast<std::size_t>(i)];
-		const auto& nm = mesh.normals[static_cast<std::size_t>(i)];
-		vertices.set(i, Vector3(static_cast<real_t>(v.x), static_cast<real_t>(v.y), static_cast<real_t>(v.z)));
-		normals.set(i, Vector3(static_cast<real_t>(nm.x), static_cast<real_t>(nm.y), static_cast<real_t>(nm.z)));
-		uvs.set(i, Vector2(eroded.uv_x[static_cast<std::size_t>(i)], eroded.uv_y[static_cast<std::size_t>(i)]));
-		height_factors.set(i, static_cast<float>(mesh.height_factors[static_cast<std::size_t>(i)]));
-		erosion_attrs.set(i, Color(
-			eroded.deposition[static_cast<std::size_t>(i)] / 255.0f,
-			eroded.flow[static_cast<std::size_t>(i)] / 255.0f,
-			eroded.slope[static_cast<std::size_t>(i)] / 255.0f,
-			1.0f));
-	}
+	PackedColorArray colors;
+	fill_eroded_mesh_arrays(eroded, field.sea_level, vertices, normals, uvs, height_factors, colors);
 	indices.resize(static_cast<int64_t>(mesh.indices.size()));
-	for (std::size_t i = 0; i < mesh.indices.size(); ++i)
+	if (!mesh.indices.empty())
 	{
-		indices.set(static_cast<int64_t>(i), mesh.indices[i]);
+		std::memcpy(indices.ptrw(), mesh.indices.data(), mesh.indices.size() * sizeof(int32_t));
 	}
 
 	PackedByteArray normal_bytes;
@@ -745,7 +960,7 @@ Dictionary get_region_terrain_eroded(int region_index, double height_range_m, Ar
 	result["uvs"] = uvs;
 	result["indices"] = indices;
 	result["height_factors"] = height_factors;
-	result["erosion_attrs"] = erosion_attrs;
+	result["colors"] = colors;
 	result["map_res"] = eroded.map_res;
 	result["normal_rgb"] = normal_bytes;
 	result["erosion_rgba"] = erosion_bytes;
@@ -793,13 +1008,15 @@ Array get_region_rivers_seated(int region_index, double height_range_m, Array ra
 	}
 	const capitalist::RegionData& region = sim.world.regions[static_cast<std::size_t>(region_index)];
 	const auto portals = resolve_region_portals(region, raw_portals);
-	const auto& field = get_or_build_eroded_field(region_index, region, height_range_m, portals, erosion_strength);
-	const auto polylines = capitalist::build_region_rivers(region, height_range_m, portals);
+	const auto& entry = get_or_build_eroded_entry(region_index, region, height_range_m, portals, erosion_strength);
+	const auto& field = entry.field;
+	const auto& polylines = entry.rivers;
 	for (const auto& poly : polylines)
 	{
 		const double y_lift = (poly.tier >= 3) ? 32.0 : ((poly.tier == 2) ? 24.0 : 18.0);
 		PackedVector3Array pts;
 		pts.resize(static_cast<int64_t>(poly.points.size()));
+		Vector3* pptr = pts.ptrw();
 		for (std::size_t k = 0; k < poly.points.size(); ++k)
 		{
 			const auto& v = poly.points[k];
@@ -808,13 +1025,13 @@ Array get_region_rivers_seated(int region_index, double height_range_m, Array ra
 			{
 				y = field.sample_y_only(v.x, v.z) + y_lift;
 			}
-			pts.set(static_cast<int64_t>(k), Vector3(static_cast<real_t>(v.x), static_cast<real_t>(y), static_cast<real_t>(v.z)));
+			pptr[k] = Vector3(static_cast<real_t>(v.x), static_cast<real_t>(y), static_cast<real_t>(v.z));
 		}
-		Dictionary entry;
-		entry["points"] = pts;
-		entry["tier"] = poly.tier;
-		entry["width_m"] = poly.width_m;
-		result.append(entry);
+		Dictionary entry_dict;
+		entry_dict["points"] = pts;
+		entry_dict["tier"] = poly.tier;
+		entry_dict["width_m"] = poly.width_m;
+		result.append(entry_dict);
 	}
 	return result;
 }
@@ -835,11 +1052,12 @@ Array get_region_rivers(int region_index, double height_range_m, Array raw_porta
 	{
 		PackedVector3Array pts;
 		pts.resize(static_cast<int64_t>(poly.points.size()));
+		Vector3* pptr = pts.ptrw();
 		for (std::size_t k = 0; k < poly.points.size(); ++k)
 		{
 			const auto& v = poly.points[k];
-			pts.set(static_cast<int64_t>(k), Vector3(
-				static_cast<real_t>(v.x), static_cast<real_t>(v.y), static_cast<real_t>(v.z)));
+			pptr[k] = Vector3(
+				static_cast<real_t>(v.x), static_cast<real_t>(v.y), static_cast<real_t>(v.z));
 		}
 		Dictionary entry;
 		entry["points"] = pts;
@@ -884,22 +1102,23 @@ Array get_region_city_tiles(int region_index, double height_range_m)
 
 		PackedVector3Array corners;
 		corners.resize(4);
+		Vector3* cptr = corners.ptrw();
 		for (int c = 0; c < 4; ++c)
 		{
-			corners.set(c, Vector3(static_cast<real_t>(tile.corners_m[c].x),
-								   static_cast<real_t>(tile.corners_m[c].y),
-								   static_cast<real_t>(tile.corners_m[c].z)));
+			cptr[c] = Vector3(static_cast<real_t>(tile.corners_m[c].x),
+							  static_cast<real_t>(tile.corners_m[c].y),
+							  static_cast<real_t>(tile.corners_m[c].z));
 		}
 		t["corners"] = corners;
 
 		PackedVector3Array contour;
 		contour.resize(static_cast<int64_t>(tile.boundary_points_m.size()));
+		Vector3* bptr = contour.ptrw();
 		for (std::size_t p = 0; p < tile.boundary_points_m.size(); ++p)
 		{
-			contour.set(static_cast<int64_t>(p),
-						Vector3(static_cast<real_t>(tile.boundary_points_m[p].x),
-								static_cast<real_t>(tile.boundary_points_m[p].y),
-								static_cast<real_t>(tile.boundary_points_m[p].z)));
+			bptr[p] = Vector3(static_cast<real_t>(tile.boundary_points_m[p].x),
+							  static_cast<real_t>(tile.boundary_points_m[p].y),
+							  static_cast<real_t>(tile.boundary_points_m[p].z));
 		}
 		t["contour"] = contour;
 
@@ -952,7 +1171,6 @@ Control* spawn_table_window(const String& title)
 	table->set_position(Vector2(320 + table_spawn_count * 24, 120 + table_spawn_count * 24));
 	table->set_size(Vector2(600, 300));
 
-	table_windows.push_back(table);
 	table_spawn_count += 1;
 
 	return table;
@@ -1006,43 +1224,34 @@ Dictionary get_city_tile_terrain(int region_index, int tile_id, double height_ra
 		return result;
 	}
 
+	const int64_t vcount = static_cast<int64_t>(mesh.vertices.size());
+	const double region_sea_level = (region.planet && region.planet->config.surface_sea_level > 0.0)
+		? region.planet->config.surface_sea_level
+		: 0.559;
+
 	PackedVector3Array vertices;
 	PackedVector3Array normals;
 	PackedInt32Array indices;
 	PackedFloat32Array height_factors;
-
-	vertices.resize(static_cast<int64_t>(mesh.vertices.size()));
-	normals.resize(static_cast<int64_t>(mesh.normals.size()));
-	height_factors.resize(static_cast<int64_t>(mesh.height_factors.size()));
-
-	for (std::size_t i = 0; i < mesh.vertices.size(); ++i)
-	{
-		const auto& v = mesh.vertices[i];
-		vertices.set(static_cast<int64_t>(i), Vector3(
-			static_cast<real_t>(v.x), static_cast<real_t>(v.y), static_cast<real_t>(v.z)));
-		normals.set(static_cast<int64_t>(i), Vector3(
-			static_cast<real_t>(mesh.normals[i].x), static_cast<real_t>(mesh.normals[i].y), static_cast<real_t>(mesh.normals[i].z)));
-		height_factors.set(static_cast<int64_t>(i), static_cast<float>(mesh.height_factors[i]));
-	}
+	PackedColorArray colors;
+	fill_city_mesh_arrays(mesh, region_sea_level, vertices, normals, height_factors, colors);
 
 	indices.resize(static_cast<int64_t>(mesh.indices.size()));
-	for (std::size_t i = 0; i < mesh.indices.size(); ++i)
+	if (!mesh.indices.empty())
 	{
-		indices.set(static_cast<int64_t>(i), mesh.indices[i]);
+		std::memcpy(indices.ptrw(), mesh.indices.data(), mesh.indices.size() * sizeof(int32_t));
 	}
 
 	result["vertices"] = vertices;
 	result["normals"] = normals;
 	result["indices"] = indices;
 	result["height_factors"] = height_factors;
+	result["colors"] = colors;
+	result["uvs"] = build_grid_uvs(100, vcount);
 	result["tile_id"] = tile_id;
 	result["region_index"] = region_index;
 	result["triangle_id"] = region.triangle_id;
 	result["body_name"] = String::utf8(region.body_name.c_str());
-
-	const double region_sea_level = (region.planet && region.planet->config.surface_sea_level > 0.0)
-		? region.planet->config.surface_sea_level
-		: 0.559;
 	result["sea_level"] = region_sea_level;
 
 	const auto dot = [](capitalist::planet::Vec3 a, capitalist::planet::Vec3 b) {
@@ -1130,21 +1339,12 @@ Dictionary get_city_tile_10m_data(int region_index, int tile_id, double height_r
 	PackedVector3Array normals;
 	PackedInt32Array indices;
 	PackedFloat32Array height_factors;
-	vertices.resize(vcount);
-	normals.resize(vcount);
-	height_factors.resize(vcount);
-	for (int64_t i = 0; i < vcount; ++i)
-	{
-		const auto& v = mesh.vertices[static_cast<std::size_t>(i)];
-		const auto& nm = mesh.normals[static_cast<std::size_t>(i)];
-		vertices.set(i, Vector3(static_cast<real_t>(v.x), static_cast<real_t>(v.y), static_cast<real_t>(v.z)));
-		normals.set(i, Vector3(static_cast<real_t>(nm.x), static_cast<real_t>(nm.y), static_cast<real_t>(nm.z)));
-		height_factors.set(i, static_cast<float>(mesh.height_factors[static_cast<std::size_t>(i)]));
-	}
+	PackedColorArray colors;
+	fill_city_mesh_arrays(mesh, field.sea_level, vertices, normals, height_factors, colors);
 	indices.resize(static_cast<int64_t>(mesh.indices.size()));
-	for (std::size_t i = 0; i < mesh.indices.size(); ++i)
+	if (!mesh.indices.empty())
 	{
-		indices.set(static_cast<int64_t>(i), mesh.indices[i]);
+		std::memcpy(indices.ptrw(), mesh.indices.data(), mesh.indices.size() * sizeof(int32_t));
 	}
 
 	PackedFloat32Array cell_heights_m;
@@ -1177,6 +1377,8 @@ Dictionary get_city_tile_10m_data(int region_index, int tile_id, double height_r
 	result["normals"] = normals;
 	result["indices"] = indices;
 	result["height_factors"] = height_factors;
+	result["colors"] = colors;
+	result["uvs"] = build_grid_uvs(data10.render_divisions, vcount);
 	result["render_divisions"] = data10.render_divisions;
 	result["cell_res"] = data10.cell_res;
 	result["cell_heights_m"] = cell_heights_m;
@@ -1233,9 +1435,9 @@ Dictionary get_city_tile_10m_data(int region_index, int tile_id, double height_r
 	return result;
 }
 
-int get_active_region_count()
+double get_active_region_count()
 {
-	return static_cast<int>(capitalist::planet::active_regions().size());
+	return static_cast<double>(capitalist::planet::active_regions().size());
 }
 
 void print_active_regions()
@@ -1421,6 +1623,7 @@ bool load_planet_from_folder(const String& folder_path, const String& target_bod
 
 	loaded_planet_folder = folder.utf8().get_data();
 	loaded_planet_body = body_to_find.utf8().get_data();
+	clear_eroded_field_cache();
 	return true;
 }
 
@@ -1432,6 +1635,7 @@ void initialize_planet_runtime()
 			? capitalist::planet::current_planet_config().surface_sea_level
 			: capitalist::planet::default_sc_sea_level();
 		capitalist::planet::commit_sea_level(datum);
+		bake_current_planet_for_session();
 	}
 }
 
@@ -1443,10 +1647,15 @@ void _ensure_initial_planet_loaded()
 	}
 }
 
-bool apply_session_config(const String& folder, const String& body, double sea_level, int day, int month, int year)
+bool apply_session_config(const String& folder, const String& body, double sea_level, int day, int month, int year, const String& climate_seed_str)
 {
-	Output("apply_session_config: folder=%s body=%s sea_level=%.5f date=%02d/%02d/%04d",
-		folder.utf8().get_data(), body.utf8().get_data(), sea_level, day, month, year);
+	const CharString seed_utf8 = climate_seed_str.utf8();
+	const std::uint64_t parsed_climate_seed =
+		capitalist::planet::climate::PlanetClimateProfile::parse_climate_seed_string(std::string(seed_utf8.get_data()));
+
+	Output("apply_session_config: folder=%s body=%s sea_level=%.5f date=%02d/%02d/%04d climate_seed=%llu",
+		folder.utf8().get_data(), body.utf8().get_data(), sea_level, day, month, year,
+		static_cast<unsigned long long>(parsed_climate_seed));
 
 	if (!folder.is_empty())
 	{
@@ -1458,15 +1667,28 @@ bool apply_session_config(const String& folder, const String& body, double sea_l
 	}
 
 	sim.world.regions.clear();
+	clear_eroded_field_cache();
 	capitalist::planet::clear_active_regions();
 	capitalist::planet::clear_l2_triangle_selection();
 	capitalist::planet::commit_sea_level(sea_level);
+	capitalist::planet::set_current_planet_climate_seed(parsed_climate_seed);
+	sim.world.metadata.climate_seed = parsed_climate_seed;
+	sim.world.metadata.game_save_version = capitalist::WorldMetadata::kCurrentGameSaveVersion;
+	if (sim.world.metadata.seed == 0 && parsed_climate_seed != 0)
+	{
+		sim.world.metadata.seed = parsed_climate_seed;
+	}
 
 	if (day > 0 && month > 0 && year != 0)
 	{
 		const capitalist::CalendarDate cal_date = capitalist::CalendarDate::from_civil_holocene(day, month, year);
 		sim.set_game_unix_time(cal_date.unix_time);
 	}
+
+	// Pre-bake L2 grid, nav graph, and climate field right at New Game session start
+	// so opening the Globe window later is instant.
+	bake_current_planet_for_session();
+
 	scheduler.reset();
 	has_unsaved_changes = true;
 	state_revision += 1;

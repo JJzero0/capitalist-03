@@ -66,6 +66,10 @@ var city_grid_mesh := MeshInstance3D.new()
 var active_city_tiles_mesh := MeshInstance3D.new()
 var hover_tile_mesh := MeshInstance3D.new()
 var selected_tile_mesh := MeshInstance3D.new()
+var _hover_tile_im: ImmediateMesh = null
+var _hover_tile_mat: StandardMaterial3D = null
+var _selected_tile_im: ImmediateMesh = null
+var _selected_tile_mat: StandardMaterial3D = null
 var camera := Camera3D.new()
 var pivot := Node3D.new()
 var status := Label.new()
@@ -263,8 +267,7 @@ func rebuild(height_range: float, _portal_retry: bool = false) -> void:
 	var height_factors: PackedFloat32Array = data.height_factors
 	var normals: PackedVector3Array = data.get("normals", PackedVector3Array())
 	var uvs: PackedVector2Array = data.get("uvs", PackedVector2Array())
-	var colors := PackedColorArray()
-	colors.resize(vertices.size())
+	var colors: PackedColorArray = data.get("colors", PackedColorArray())
 
 	var target_sea_level: float = float(data.get("sea_level", 0.559))
 	if normals.size() != vertices.size():
@@ -279,9 +282,12 @@ func rebuild(height_range: float, _portal_retry: bool = false) -> void:
 			normals[c] += normal
 		for i in normals.size():
 			normals[i] = normals[i].normalized()
-	for i in vertices.size():
-		var height_factor := height_factors[i]
-		colors[i] = sample_elevation_color(height_factor, target_sea_level)
+	if colors.size() != vertices.size():
+		colors = PackedColorArray()
+		colors.resize(vertices.size())
+		for i in vertices.size():
+			var height_factor := height_factors[i]
+			colors[i] = sample_elevation_color(height_factor, target_sea_level)
 
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
@@ -582,55 +588,67 @@ func update_active_city_tiles_mesh() -> void:
 
 func update_hover_tile_mesh() -> void:
 	if hovered_tile_index < 0 or hovered_tile_index >= city_tiles.size() or hovered_tile_index == selected_tile_index:
-		hover_tile_mesh.mesh = null
+		hover_tile_mesh.visible = false
 		return
 
 	var tile: Dictionary = city_tiles[hovered_tile_index]
 	var contour: PackedVector3Array = tile.get("contour", PackedVector3Array())
 	if contour.size() < 2:
-		hover_tile_mesh.mesh = null
+		hover_tile_mesh.visible = false
 		return
 
-	var im := ImmediateMesh.new()
-	im.surface_begin(Mesh.PRIMITIVE_LINES)
-	for p in range(contour.size() - 1):
-		im.surface_add_vertex(contour[p] + Vector3(0, 8, 0))
-		im.surface_add_vertex(contour[p + 1] + Vector3(0, 8, 0))
-	im.surface_end()
+	if _hover_tile_im == null:
+		_hover_tile_im = ImmediateMesh.new()
+		_hover_tile_mat = StandardMaterial3D.new()
+		_hover_tile_mat.albedo_color = Color(0.35, 0.75, 1.0, 0.9)
+		_hover_tile_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_hover_tile_mat.no_depth_test = true
+		_hover_tile_mat.render_priority = 5
+		hover_tile_mesh.mesh = _hover_tile_im
+		hover_tile_mesh.material_override = _hover_tile_mat
+	else:
+		_hover_tile_im.clear_surfaces()
 
-	var hover_mat := StandardMaterial3D.new()
-	hover_mat.albedo_color = Color(0.35, 0.75, 1.0, 0.9)
-	hover_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	hover_mat.no_depth_test = true
-	hover_mat.render_priority = 5
-	hover_tile_mesh.mesh = im
-	hover_tile_mesh.material_override = hover_mat
+	var lift := Vector3(0, 8, 0)
+	_hover_tile_im.surface_begin(Mesh.PRIMITIVE_LINES)
+	for p in range(contour.size() - 1):
+		_hover_tile_im.surface_add_vertex(contour[p] + lift)
+		_hover_tile_im.surface_add_vertex(contour[p + 1] + lift)
+	_hover_tile_im.surface_end()
+	hover_tile_mesh.mesh = _hover_tile_im
+	hover_tile_mesh.visible = true
 
 func update_selected_tile_mesh() -> void:
 	if selected_tile_index < 0 or selected_tile_index >= city_tiles.size():
-		selected_tile_mesh.mesh = null
+		selected_tile_mesh.visible = false
 		return
 
 	var tile: Dictionary = city_tiles[selected_tile_index]
 	var contour: PackedVector3Array = tile.get("contour", PackedVector3Array())
 	if contour.size() < 2:
-		selected_tile_mesh.mesh = null
+		selected_tile_mesh.visible = false
 		return
 
-	var im := ImmediateMesh.new()
-	im.surface_begin(Mesh.PRIMITIVE_LINES)
-	for p in range(contour.size() - 1):
-		im.surface_add_vertex(contour[p] + Vector3(0, 16, 0))
-		im.surface_add_vertex(contour[p + 1] + Vector3(0, 16, 0))
-	im.surface_end()
+	if _selected_tile_im == null:
+		_selected_tile_im = ImmediateMesh.new()
+		_selected_tile_mat = StandardMaterial3D.new()
+		_selected_tile_mat.albedo_color = Color.WHITE
+		_selected_tile_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_selected_tile_mat.no_depth_test = true
+		_selected_tile_mat.render_priority = 10
+		selected_tile_mesh.mesh = _selected_tile_im
+		selected_tile_mesh.material_override = _selected_tile_mat
+	else:
+		_selected_tile_im.clear_surfaces()
 
-	var sel_mat := StandardMaterial3D.new()
-	sel_mat.albedo_color = Color.WHITE
-	sel_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	sel_mat.no_depth_test = true
-	sel_mat.render_priority = 10
-	selected_tile_mesh.mesh = im
-	selected_tile_mesh.material_override = sel_mat
+	var lift := Vector3(0, 16, 0)
+	_selected_tile_im.surface_begin(Mesh.PRIMITIVE_LINES)
+	for p in range(contour.size() - 1):
+		_selected_tile_im.surface_add_vertex(contour[p] + lift)
+		_selected_tile_im.surface_add_vertex(contour[p + 1] + lift)
+	_selected_tile_im.surface_end()
+	selected_tile_mesh.mesh = _selected_tile_im
+	selected_tile_mesh.visible = true
 
 func get_tile_at_mouse(screen_pos: Vector2) -> int:
 	if city_tiles.is_empty() or not is_instance_valid(camera):
@@ -851,26 +869,26 @@ func centralize_view() -> void:
 	update_compass()
 
 func _handle_keyboard_navigation(delta: float) -> void:
+	var move_x := 0.0
+	var move_y := 0.0
+
+	if move_forward or Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
+		move_y += 1.0
+	if move_backward or Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
+		move_y -= 1.0
+	if move_left or Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
+		move_x -= 1.0
+	if move_right or Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
+		move_x += 1.0
+
+	if move_x == 0.0 and move_y == 0.0:
+		return
+
 	if not is_topmost_window():
 		move_forward = false
 		move_backward = false
 		move_left = false
 		move_right = false
-		return
-
-	var move_x := 0.0
-	var move_y := 0.0
-
-	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP) or move_forward:
-		move_y += 1.0
-	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN) or move_backward:
-		move_y -= 1.0
-	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT) or move_left:
-		move_x -= 1.0
-	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT) or move_right:
-		move_x += 1.0
-
-	if move_x == 0.0 and move_y == 0.0:
 		return
 
 	var move_dir := Vector2(move_x, move_y).normalized()

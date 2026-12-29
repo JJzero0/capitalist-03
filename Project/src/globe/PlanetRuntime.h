@@ -29,14 +29,16 @@ struct PlanetRuntimeState
 	std::shared_ptr<const PlanetData> planet_data;
 
 	bool is_sea_level_committed = false;
-	double committed_sea_level = 0.559;
-	double sc_default_sea_level = 0.559;
+	double committed_sea_level = 0.5604;
+	double sc_default_sea_level = 0.5604;
 };
 
 Vec3 normalize(Vec3 v);
 
 IcoSphereGrid make_base_icosahedron(double radius_km);
 IcoSphereGrid make_icosphere_grid(double radius_km, int frequency);
+// Exact O(1) geodesic L2 triangle lookup matching brute-force argmax(dot(unit_center, unit_dir)).
+int find_nearest_l2_triangle(const IcoSphereGrid& grid, int frequency, const Vec3& unit_dir);
 
 PlanetRuntimeState& planet_runtime_state();
 
@@ -56,6 +58,8 @@ double committed_sea_level();
 double default_sc_sea_level();
 bool can_uncommit_sea_level();
 void uncommit_sea_level();
+void set_current_planet_climate_seed(std::uint64_t climate_seed);
+std::uint64_t current_planet_climate_seed();
 
 int selected_l2_triangle_revision();
 const std::vector<int>& selected_l2_triangle_ids();

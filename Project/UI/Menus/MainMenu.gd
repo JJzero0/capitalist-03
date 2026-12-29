@@ -21,10 +21,15 @@ extends Control
 
 @onready var planet_config_option: OptionButton = %PlanetConfigOption
 @onready var config_details_label: Label = %ConfigDetailsLabel
+@onready var climate_seed_input: LineEdit = %ClimateSeedInput
+@onready var random_climate_seed_btn: Button = %RandomClimateSeedButton
 @onready var starting_date_input: LineEdit = %StartingDateInput
 @onready var date_validation_label: Label = %DateValidationLabel
 @onready var start_game_btn: Button = %StartGameButton
 @onready var cancel_settings_btn: Button = %CancelSettingsButton
+
+const SESSION_CONFIG := preload("res://src/ui/SessionConfig.gd")
+const DICE_ICON_SVG := '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24"><rect x="2.5" y="2.5" width="19" height="19" rx="4" fill="#f3ede0" stroke="#3a2c1e" stroke-width="2"/><circle cx="8" cy="8" r="1.9" fill="#2b2016"/><circle cx="16" cy="8" r="1.9" fill="#2b2016"/><circle cx="12" cy="12" r="1.9" fill="#2b2016"/><circle cx="8" cy="16" r="1.9" fill="#2b2016"/><circle cx="16" cy="16" r="1.9" fill="#2b2016"/></svg>'
 
 # State
 var available_configs: Array[Dictionary] = []
@@ -36,10 +41,29 @@ func _ready() -> void:
 	settings_modal.hide()
 	if you_character_editor and you_character_editor.has_method("set_embedded_mode"):
 		you_character_editor.set_embedded_mode(true)
+	_apply_dice_icon()
 	_connect_signals()
 	_populate_planet_configs()
+	_roll_random_climate_seed()
 	_validate_current_date()
 	_update_mode_summary()
+
+
+func _apply_dice_icon() -> void:
+	if random_climate_seed_btn == null:
+		return
+	var img := Image.new()
+	if img.load_svg_from_string(DICE_ICON_SVG, 1.0) == OK:
+		random_climate_seed_btn.icon = ImageTexture.create_from_image(img)
+		random_climate_seed_btn.text = ""
+	else:
+		random_climate_seed_btn.text = "🎲"
+
+
+func _roll_random_climate_seed() -> void:
+	if climate_seed_input == null:
+		return
+	climate_seed_input.text = str(SESSION_CONFIG.generate_random_climate_seed())
 
 
 func _connect_signals() -> void:
@@ -56,6 +80,8 @@ func _connect_signals() -> void:
 		)
 
 	planet_config_option.item_selected.connect(_on_planet_config_selected)
+	if random_climate_seed_btn != null:
+		random_climate_seed_btn.pressed.connect(_roll_random_climate_seed)
 	starting_date_input.text_changed.connect(_on_starting_date_changed)
 	starting_date_input.text_submitted.connect(func(_t: String):
 		if start_game_btn.is_visible_in_tree() and not start_game_btn.disabled:
@@ -155,6 +181,7 @@ func _update_start_button_state() -> void:
 
 func _on_new_game_pressed() -> void:
 	_populate_planet_configs()
+	_roll_random_climate_seed()
 	starting_date_input.text = "01/01/12025"
 	_validate_current_date()
 	_update_mode_summary()
@@ -183,7 +210,8 @@ func _on_start_game_pressed() -> void:
 
 	var session_cfg = get_node_or_null("/root/SessionConfig")
 	if session_cfg != null:
-		session_cfg.set_session_parameters(current_selected_config, current_date_result)
+		var seed_text := climate_seed_input.text.strip_edges() if climate_seed_input != null else ""
+		session_cfg.set_session_parameters(current_selected_config, current_date_result, seed_text)
 		if you_character_editor and you_character_editor.has_method("get_character_metadata"):
 			session_cfg.set_player_character_state(you_character_editor.get_character_metadata())
 

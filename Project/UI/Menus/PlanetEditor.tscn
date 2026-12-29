@@ -2,6 +2,7 @@
 
 [ext_resource type="Script" uid="uid://8t2vt2ptqhsr" path="res://UI/Menus/PlanetEditor.gd" id="1_editor"]
 [ext_resource type="PackedScene" uid="uid://cf3j27xviq861" path="res://UI/Components/Maps_scenes/Globe_scenes/Globe_3D_view.tscn" id="2_globeview"]
+[ext_resource type="Script" path="res://UI/Components/Maps_scenes/Globe_scenes/ClimateCycleStrip.gd" id="3_cyclestrip"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_bg"]
 bg_color = Color(0.06, 0.08, 0.11, 1)
@@ -22,6 +23,18 @@ corner_radius_top_left = 6
 corner_radius_top_right = 6
 corner_radius_bottom_right = 6
 corner_radius_bottom_left = 6
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_hud"]
+bg_color = Color(0.08, 0.11, 0.16, 0.90)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.24, 0.35, 0.48, 0.72)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
 
 [node name="PlanetEditor" type="Control"]
 layout_mode = 3
@@ -86,7 +99,7 @@ text = "PLANET EDITOR"
 layout_mode = 2
 theme_override_colors/font_color = Color(0.45, 0.65, 0.85, 1)
 theme_override_font_sizes/font_size = 12
-text = "Terrain Geometry & Sea Level Datum Calibration"
+text = "Terrain, Climate Cycles & Sea Level Datum Calibration"
 
 [node name="FolderSection" type="PanelContainer" parent="HBox/LeftSidebar/Scroll/Margin/VBox"]
 layout_mode = 2
@@ -279,21 +292,21 @@ size_flags_horizontal = 3
 size_flags_vertical = 4
 max_value = 1.0
 step = 0.00001
-value = 0.559
+value = 0.5604
 
 [node name="ValueDisplayButton" type="Button" parent="HBox/LeftSidebar/Scroll/Margin/VBox/SeaLevelSection/M/VB/SliderRow"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(96, 0)
 layout_mode = 2
 theme_override_font_sizes/font_size = 13
-text = "[ 0.55900 ]"
+text = "[ 0.56040 ]"
 
 [node name="ValueLineEdit" type="LineEdit" parent="HBox/LeftSidebar/Scroll/Margin/VBox/SeaLevelSection/M/VB/SliderRow"]
 unique_name_in_owner = true
 visible = false
 custom_minimum_size = Vector2(96, 0)
 layout_mode = 2
-text = "0.55900"
+text = "0.56040"
 alignment = 1
 
 [node name="StepRow" type="HBoxContainer" parent="HBox/LeftSidebar/Scroll/Margin/VBox/SeaLevelSection/M/VB"]
@@ -354,18 +367,274 @@ theme_override_colors/font_color = Color(0.4, 0.9, 0.5, 1)
 theme_override_font_sizes/font_size = 13
 autowrap_mode = 2
 
-[node name="GlobeViewportContainer" type="SubViewportContainer" parent="HBox"]
-unique_name_in_owner = true
+[node name="GlobeStage" type="Control" parent="HBox"]
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
+
+[node name="GlobeViewportContainer" type="SubViewportContainer" parent="HBox/GlobeStage"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
 stretch = true
 
-[node name="GlobeSubViewport" type="SubViewport" parent="HBox/GlobeViewportContainer"]
+[node name="GlobeSubViewport" type="SubViewport" parent="HBox/GlobeStage/GlobeViewportContainer"]
 unique_name_in_owner = true
 own_world_3d = true
 handle_input_locally = false
 size = Vector2i(1460, 1080)
 render_target_update_mode = 4
 
-[node name="PlanetTest" parent="HBox/GlobeViewportContainer/GlobeSubViewport" instance=ExtResource("2_globeview")]
+[node name="PlanetTest" parent="HBox/GlobeStage/GlobeViewportContainer/GlobeSubViewport" instance=ExtResource("2_globeview")]
+
+[node name="EditorTopHUD" type="PanelContainer" parent="HBox/GlobeStage"]
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_left = 14.0
+offset_top = 12.0
+offset_right = -14.0
+offset_bottom = 186.0
+grow_horizontal = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_hud")
+
+[node name="Margin" type="MarginContainer" parent="HBox/GlobeStage/EditorTopHUD"]
+layout_mode = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 8
+
+[node name="VBox" type="VBoxContainer" parent="HBox/GlobeStage/EditorTopHUD/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="ClimateSeasonRow" type="HBoxContainer" parent="HBox/GlobeStage/EditorTopHUD/Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="ClimateTitle" type="Label" parent="HBox/GlobeStage/EditorTopHUD/Margin/VBox/ClimateSeasonRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.84, 0.90, 0.98, 1)
+theme_override_font_sizes/font_size = 12
+text = "Climate:"
+
+[node name="ClimateOffButton" type="Button" parent="HBox/GlobeStage/EditorTopHUD/Margin/VBox/ClimateSeasonRow"]
+unique_name_in_owner = true
+layout_mode = 2
+toggle_mode = true
+button_pressed = true
+text = "Off"
+
+[node name="ClimateTempButton" type="Button" parent="HBox/GlobeStage/EditorTopHUD/Margin/VBox/ClimateSeasonRow"]
+unique_name_in_owner = true
+layout_mode = 2
+toggle_mode = true
+text = "Temp"
+
+[node name="ClimateMoistureButton" type="Button" parent="HBox/GlobeStage/EditorTopHUD/Margin/VBox/ClimateSeasonRow"]
+unique_name_in_owner = true
+layout_mode = 2
+toggle_mode = true
+text = "Moisture"
+
+[node name="ClimateBiomeButton" type="Button" parent="HBox/GlobeStage/EditorTopHUD/Margin/VBox/ClimateSeasonRow"]
+unique_name_in_owner = true
+layout_mode = 2
+toggle_mode = true
+text = "Biome"
+
+[node name="ClimateSwingButton" type="Button" parent="HBox/GlobeStage/EditorTopHUD/Margin/VBox/ClimateSeasonRow"]
+unique_name_in_owner = true
+layout_mode = 2
+toggle_mode = true
+text = "Swing"
+
+[node name="VSep1" type="VSeparator" parent="HBox/GlobeStage/EditorTopHUD/Margin/VBox/ClimateSeasonRow"]
+layout_mode = 2
+
+[node name="ToggleRiversButton" type="Button" parent="HBox/GlobeStage/EditorTopHUD/Margin/VBox/ClimateSeasonRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Rivers: OFF"
+
+[node name="VSep2" type="VSeparator" parent="HBox/GlobeStage/EditorTopHUD/Margin/VBox/ClimateSeasonRow"]
+layout_mode = 2
+
+[node name="SeasonDaySlider" type="HSlider" parent="HBox/GlobeStage/EditorTopHUD/Margin/VBox/ClimateSeasonRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(180, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+min_value = 1.0
+max_value = 365.0
+step = 1.0
+value = 1.0
+
+[node name="SeasonLabel" type="Label" parent="HBox/GlobeStage/EditorTopHUD/Margin/VBox/ClimateSeasonRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(215, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.9, 0.58, 1)
+theme_override_font_sizes/font_size = 12
+horizontal_alignment = 2
+text = "Jan 01  ·  N. Winter / S. Summer"
+
+[node name="CycleStrip" type="Control" parent="HBox/GlobeStage/EditorTopHUD/Margin/VBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 62)
+layout_mode = 2
+size_flags_horizontal = 3
+script = ExtResource("3_cyclestrip")
+
+[node name="CycleControlsRow" type="HBoxContainer" parent="HBox/GlobeStage/EditorTopHUD/Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="CycleTitle" type="Label" parent="HBox/GlobeStage/EditorTopHUD/Margin/VBox/CycleControlsRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.68, 0.92, 1, 1)
+theme_override_font_sizes/font_size = 12
+text = "100k Cycle:"
+
+[node name="CycleKyrSlider" type="HSlider" parent="HBox/GlobeStage/EditorTopHUD/Margin/VBox/CycleControlsRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(220, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+min_value = 0.0
+max_value = 100.0
+step = 0.1
+value = 94.0
+
+[node name="JumpGoldenButton" type="Button" parent="HBox/GlobeStage/EditorTopHUD/Margin/VBox/CycleControlsRow"]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "Jump to Climatic Optimum inside the 15k Golden Window"
+text = "Golden"
+
+[node name="JumpDatumButton" type="Button" parent="HBox/GlobeStage/EditorTopHUD/Margin/VBox/CycleControlsRow"]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "Reset to Datum baseline (12025 HE, Sea +0m)"
+text = "Datum"
+
+[node name="VSep3" type="VSeparator" parent="HBox/GlobeStage/EditorTopHUD/Margin/VBox/CycleControlsRow"]
+layout_mode = 2
+
+[node name="SeedLabel" type="Label" parent="HBox/GlobeStage/EditorTopHUD/Margin/VBox/CycleControlsRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.84, 0.90, 0.98, 1)
+theme_override_font_sizes/font_size = 12
+text = "Seed:"
+
+[node name="EditorClimateSeedInput" type="LineEdit" parent="HBox/GlobeStage/EditorTopHUD/Margin/VBox/CycleControlsRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(108, 0)
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "0"
+placeholder_text = "Climate seed"
+
+[node name="EditorRandomSeedButton" type="Button" parent="HBox/GlobeStage/EditorTopHUD/Margin/VBox/CycleControlsRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(34, 28)
+layout_mode = 2
+tooltip_text = "Preview random climate noise seed"
+icon_alignment = 1
+
+[node name="CycleReadoutLabel" type="Label" parent="HBox/GlobeStage/EditorTopHUD/Margin/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.68, 0.94, 1, 1)
+theme_override_font_sizes/font_size = 12
+clip_text = true
+text_overrun_behavior = 3
+text = "Cycle 94.0k / 100.0k yr  ·  Interglacial Plateau  ·  Sea +0m  ·  +0.0°C"
+
+[node name="EditorBottomHUD" type="PanelContainer" parent="HBox/GlobeStage"]
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 14.0
+offset_top = -94.0
+offset_right = -14.0
+offset_bottom = -12.0
+grow_horizontal = 2
+grow_vertical = 0
+theme_override_styles/panel = SubResource("StyleBoxFlat_hud")
+
+[node name="Margin" type="MarginContainer" parent="HBox/GlobeStage/EditorBottomHUD"]
+layout_mode = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 8
+
+[node name="VBox" type="VBoxContainer" parent="HBox/GlobeStage/EditorBottomHUD/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="TopInfoRow" type="HBoxContainer" parent="HBox/GlobeStage/EditorBottomHUD/Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="SelectedRegionLabel" type="Label" parent="HBox/GlobeStage/EditorBottomHUD/Margin/VBox/TopInfoRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(1, 0.85, 0.4, 1)
+theme_override_font_sizes/font_size = 12
+clip_text = true
+text_overrun_behavior = 3
+text = "Click globe to inspect L2 triangle climate & terrain"
+
+[node name="ClimateLegendLabel" type="Label" parent="HBox/GlobeStage/EditorBottomHUD/Margin/VBox/TopInfoRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.92, 0.94, 0.98, 0.92)
+theme_override_font_sizes/font_size = 12
+horizontal_alignment = 2
+clip_text = true
+text_overrun_behavior = 3
+text = ""
+
+[node name="RouteSummaryLabel" type="Label" parent="HBox/GlobeStage/EditorBottomHUD/Margin/VBox"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_colors/font_color = Color(0.86, 0.92, 1, 0.95)
+theme_override_font_sizes/font_size = 12
+clip_text = true
+text_overrun_behavior = 3
+text = ""
+
+[node name="BottomInfoRow" type="HBoxContainer" parent="HBox/GlobeStage/EditorBottomHUD/Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="HintLabel" type="Label" parent="HBox/GlobeStage/EditorBottomHUD/Margin/VBox/BottomInfoRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.76, 0.82, 0.90, 0.85)
+theme_override_font_sizes/font_size = 11
+text = "Click: Inspect/Route  |  Esc: Clear  |  Right-drag: Orbit  |  Wheel/Middle-drag: Zoom"
+
+[node name="SelectedClimateLabel" type="Label" parent="HBox/GlobeStage/EditorBottomHUD/Margin/VBox/BottomInfoRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.75, 0.95, 1, 0.96)
+theme_override_font_sizes/font_size = 12
+horizontal_alignment = 2
+clip_text = true
+text_overrun_behavior = 3
+text = ""

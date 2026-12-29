@@ -18,6 +18,9 @@ func rotate_clock_arms(speed: float, real_delta_seconds: float) -> void:
 	hour_arm.rotation_degrees += hour_degrees_per_second * real_delta_seconds
 
 func _process(delta: float) -> void:
+	if current_speed == 0.0:
+		set_process(false)
+		return
 	rotate_clock_arms(current_speed, delta)
 	
 func _button_speed(button: Button) -> float:
@@ -25,6 +28,7 @@ func _button_speed(button: Button) -> float:
 	
 func _ready():
 	add_to_group("game_clock")
+	set_process(current_speed != 0.0)
 	if warp_button:
 		warp_button.pressed.connect(func(): warp_requested.emit())
 	for button in buttons_container.get_children():
@@ -45,6 +49,7 @@ func _on_button_pressed(selected_button: Button):
 
 func set_speed(speed: float) -> void:
 	current_speed = speed
+	set_process(current_speed != 0.0)
 	_update_button_visuals(speed)
 	speed_changed.emit(current_speed)
 
@@ -73,6 +78,7 @@ func set_date_text(date_text: String):
 # Sync buttons visually using speed value
 func set_button_toggle_state(speed: float):
 	current_speed = speed
+	set_process(current_speed != 0.0)
 	_update_button_visuals(speed)
 	speed_changed.emit(current_speed)
 

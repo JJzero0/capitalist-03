@@ -2,7 +2,9 @@
 
 A systems-driven economic, financial, and political simulation built on **Godot 4.7 Stable (Jenova Compatible H7)** and **C++17 / C++20 (Jenova GDExtension)** — where balance sheets, tables, planetary maps, and forensic audits are the primary interface.
 
-> **Status:** Public snapshot (`2026-12-24`, **v0.0.4** — migrated to Godot 4.7 Stable + Jenova Runtime `0.3.9.9 Beta` H7).
+> **Status:** Public snapshot (`2026-12-29`, **v0.0.7b** — 100k-year nested-wave planetary climate engine, Planet Editor 100k sawtooth scrubber with golden window, per-session climate noise seed & startup pre-bake cache, Save v2 (Planetary) with legacy save flagging, and zero-DLL C++20 parallel optimizations).
+>
+> **Interactive Architecture Mindmap:** https://jjzero0.github.io/capitalist-03/
 
 ## License
 
@@ -23,8 +25,8 @@ Copyright (C) 2026 JJzero0
   1. *Measured / Physical Reality* — actual inventories, production, and cash.
   2. *Reported / Accounting Reality* — filed balance sheets, quota reports, and delayed or falsified ledgers.
   3. *Political / Perceived Reality* — credit ratings, suspicion, disguises, and rumor-propagated belief.
-- **Multi-scale planetary pipeline:** SpaceEngine `.sc` catalog ingestion $\rightarrow$ geodesic L2 icosphere globe (~100 km triangular regions) $\rightarrow$ 1000-subdivision triangular region terrain $\rightarrow$ 10 km city tiles $\rightarrow$ 10 m urban parcel grid.
-- **Data-oriented performance:** Commodity-major SoA layouts with AVX2/FMA3 SIMD kernels, zero-SDK NVIDIA CUDA Driver API (`nvcuda.dll` + inline PTX), Direct3D 11 compute shaders, and Godot 4 Vulkan compute shaders.
+- **Multi-scale planetary pipeline:** SpaceEngine `.sc` catalog ingestion $\rightarrow$ geodesic L2 icosphere globe (~100 km triangular regions, nested-wave 100k-year climate & 12-neighbor nav) $\rightarrow$ 1000-subdivision eroded triangular region terrain & rivers $\rightarrow$ 10 km city tiles $\rightarrow$ 10 m urban parcel grid.
+- **Data-oriented performance:** Zero-DLL C++20 thread-pool parallelization (`ParallelFor.h`), shared session pre-bake cache (`PlanetBakeCache.h`), GPU RGBA8 climate overlays, O(1) geodesic picking, plus commodity-major SoA/AVX2/CUDA/D3D11/Vulkan prototypes.
 
 ---
 
@@ -34,9 +36,16 @@ Copyright (C) 2026 JJzero0
 - [`AGENT_ORIENTATION_AND_PROJECT_CONTEXT.md`](AGENT_ORIENTATION_AND_PROJECT_CONTEXT.md) — Architectural map, hardware target notes, and module index.
 - [`VERSION_0.0.1_PROJECT_ARCHIVE.md`](VERSION_0.0.1_PROJECT_ARCHIVE.md) — Milestone archive notes for v0.0.1 (2026-08-30).
 - [`VERSION_0.0.2_PROJECT_ARCHIVE.md`](VERSION_0.0.2_PROJECT_ARCHIVE.md) — Milestone archive notes for v0.0.2 (2026-10-25).
-- [`VERSION_0.0.4_PROJECT_ARCHIVE.md`](VERSION_0.0.4_PROJECT_ARCHIVE.md) — Migration to Godot 4.7 Stable Jenova Compatible H7 (0.3.9.9 Beta) + official release & Chadot links.
+- [`VERSION_0.0.4_PROJECT_ARCHIVE.md`](VERSION_0.0.4_PROJECT_ARCHIVE.md) — Migration to Godot 4.7 Stable Jenova Compatible H7 (`0.3.9.9 Beta`) + official release & Chadot links.
+- [`VERSION_0.0.5_PROJECT_ARCHIVE.md`](VERSION_0.0.5_PROJECT_ARCHIVE.md) — 12-neighbor globe navigation, 3-layer heightmap rivers, 10 m eroded terrain engine, glossy water shader, and primitive city trees.
+- [`VERSION_0.0.6_PROJECT_ARCHIVE.md`](VERSION_0.0.6_PROJECT_ARCHIVE.md) — Tabbed Starting Menu (`YOU` tab), Appearance (`.txt`) vs Metadata (`.json`), GODSEYE Observer & live descent.
+- [`VERSION_0.0.6.1_PROJECT_ARCHIVE.md`](VERSION_0.0.6.1_PROJECT_ARCHIVE.md) — Chalkboard-green & clock-wood UI theme.
+- [`VERSION_0.0.6.2_PROJECT_ARCHIVE.md`](VERSION_0.0.6.2_PROJECT_ARCHIVE.md) — World-first tabs, `100 → 1` capital slider, delete confirmations, backend river portals, and `1420×900` 3D windows.
+- [`VERSION_0.0.7a_PROJECT_ARCHIVE.md`](VERSION_0.0.7a_PROJECT_ARCHIVE.md) — Pure optimization pass: zero-DLL C++20 `ParallelFor.h`, indexed globe mesh, GPU RGBA8 climate texture, O(1) geodesic picking, fast JSON, shader & GDScript speedups.
+- [`VERSION_0.0.7b_PROJECT_ARCHIVE.md`](VERSION_0.0.7b_PROJECT_ARCHIVE.md) — Generic 100k-year nested-wave `PlanetClimateProfile`, Planet Editor 100k sawtooth strip & golden window, New Game climate seed + dice icon, session startup pre-bake cache, and Save v2 (`v2 (Planetary)`) with legacy `OLD v1` flagging.
 
-### [`BLUE_SKY_2026_12_14/`](BLUE_SKY_2026_12_14/) — Research Dossiers, Audits & Prototypes
+### [`BLUE_SKY_2026_12_14/`](BLUE_SKY_2026_12_14/) — Research Dossiers, Audits, Mindmaps & Prototypes
+- **`v0.0.7b_Capitalist_Architecture_Mindmap.html`** (and archived `v0.0.7`, `v4`, `v3` snapshots) — Interactive self-contained XMind-style architecture diagram (live on GitHub Pages at https://jjzero0.github.io/capitalist-03/).
 - **`01_Codebase_Audit_And_Architecture_Notes/`** — Deep audit of `Project/` (`CODEBASE_HEALTH_AND_FOUR_WORLD_AUDIT.md`), four-world astrometry report, and C++20 SpaceEngine Cartesian state-vector Keplerian inverter (`SpaceEngineStateVectorReader.h` + tests).
 - **`02_Epistemic_GODSEYE_Disguise_And_Social_Engine/`** — Three-tier epistemic social/disguise engine (`EpistemicSocialEngine.h`), CLI simulation, and generated chronicle/benchmarks.
 - **`03_Million_Parcel_Real_Estate_And_CUDA_Land_Engine/`** — Sparse parcel engine (`SparseParcelEngine.h`) and CUDA benchmark source.
@@ -58,15 +67,15 @@ Copyright (C) 2026 JJzero0
 
 ### [`Project/`](Project/) — Godot 4.7 + Jenova C++ Source
 - `project.godot`, `DOCS_PLANET_AND_TERRAIN_SYSTEM.md`, `TODO_IDEAS.txt`, Visual Studio / Jenova project files.
-- `src/` — Simulation core (`SimulationTypes.h`, `Calendar.h`, `Bank.*`, `Simulation.*`, `Persistence.h`, `SafeJson.h`), planetary globe (`PlanetRendererScript.cpp`, `PlanetRuntime.*`, `SCBodyReader.h`), region terrain & city grid packing (`Region/`), city parcel view (`City/`), and table UI backend (`ui/`).
-- `UI/` — Menus, campaign/tutorial (`NeolithicEra`), components (`Table`, `Clock`, `Portrait`, `GlobeWindow`, `OrbitCamera`), and shaders (`planet_surface.gdshader`, `UniversalEdgePostProcess.gdshader`).
+- `src/` — Core threading (`core/ParallelFor.h`), simulation core (`SimulationTypes.h`, `Calendar.h`, `Bank.*`, `Simulation.*`, `Persistence.h`, `SafeJson.h`), planetary globe (`GlobeClimate.h`, `GlobeNavGraph.h`, `PlanetBakeCache.h`, `PlanetRendererScript.cpp`, `PlanetRuntime.*`, `SCBodyReader.h`), region terrain & city grid packing (`Region/`), city parcel view (`City/`), and table UI backend (`ui/`).
+- `UI/` — Menus (`MainMenu`, `PlanetEditor`, `CharacterEditor`, `load_list_box`), campaign/tutorial (`NeolithicEra`), components (`Table`, `Clock`, `Portrait`, `GlobeWindow`, `ClimateCycleStrip`, `OrbitCamera`), and shaders (`planet_surface.gdshader`, `eroded_terrain.gdshader`, `UniversalEdgePostProcess.gdshader`).
 - `assets/portraits/` — CC0 1.0 *"Lorelei"* portrait parts by Lisa Wischofsky (schema derived from `@dicebear/lorelei`, MIT; see [`LICENSE_LORELEI.txt`](Project/assets/portraits/LICENSE_LORELEI.txt)).
 - `assets/Clock_background.png` — UI texture referenced by `Clock.tscn`.
 
 ---
 
 ## What Is Excluded from This Snapshot
-To keep this repository clean, lightweight (~3.4 MB), and readable:
+To keep this repository clean, lightweight, and readable:
 - Engine binary (`godot.windows.editor.x86_64.exe`), compiled `.exe`/`.obj`/`.pdb` outputs, and `.vs/` / `.godot/` / `.jenova/` / `Jenova/` / `Symbols/` caches.
 - Large planetary texture packs (`Project/assets/0.6 atm/`, ~1.25 GB). Point `PlanetFolder` at your local SpaceEngine export directory to load textures at runtime.
 - Temporary sync/cache directories (`.tmp.driveupload/`, `editor_data/`), quarantined scratch folders, and standalone HTML sandbox builds.

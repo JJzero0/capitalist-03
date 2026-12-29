@@ -106,10 +106,15 @@ var last_pine_count := 0
 var last_broadleaf_count := 0
 var river_tier_image: Image = null
 var river_mask_size := 0
+var river_mask_bytes := PackedByteArray()
 var river_byte_indices := PackedInt32Array()
 var selection_mesh := MeshInstance3D.new()
 var hover_cell_mesh := MeshInstance3D.new()
 var selected_cell_mesh := MeshInstance3D.new()
+var _hover_cell_im: ImmediateMesh = null
+var _hover_cell_mat: StandardMaterial3D = null
+var _selected_cell_im: ImmediateMesh = null
+var _selected_cell_mat: StandardMaterial3D = null
 
 var viewport: SubViewport = null
 var camera := Camera3D.new()
@@ -138,6 +143,8 @@ var selected_cell_coords := Vector2i(-1, -1)
 var selection_anchor_coords := Vector2i(-1, -1)
 var active_selection_rect := Rect2i()
 var committed_selection_image: Image = null
+var committed_bytes := PackedByteArray()
+var committed_cell_count := 0
 var selection_display_image: Image = null
 var selection_texture: ImageTexture = null
 var selection_shader_mat: ShaderMaterial = null
@@ -359,23 +366,27 @@ func rebuild(height_range: float, _portal_retry: bool = false) -> void:
 		cell_flow_10m = PackedByteArray()
 		cell_river_10m = PackedByteArray()
 
-	# Color vertices using the exact planetary elevation palette matching globe & region
-	var colors := PackedColorArray()
-	colors.resize(vertices.size())
-	for i in vertices.size():
-		var hf: float = height_factors[i] if i < height_factors.size() else 0.5
-		colors[i] = sample_elevation_color(hf, target_sea_level)
+	# Color vertices using precomputed C++ elevation palette (or GDScript fallback)
+	var colors: PackedColorArray = tile_data.get("colors", PackedColorArray())
+	if colors.size() != vertices.size():
+		colors = PackedColorArray()
+		colors.resize(vertices.size())
+		for i in vertices.size():
+			var hf: float = height_factors[i] if i < height_factors.size() else 0.5
+			colors[i] = sample_elevation_color(hf, target_sea_level)
 
-	var divs := cached_render_divs
-	var stride := divs + 1
-	var uvs := PackedVector2Array()
-	uvs.resize(vertices.size())
-	for j in range(stride):
-		var v_frac := float(j) / float(divs)
-		var row_offset := j * stride
-		for i in range(stride):
-			var u_frac := float(i) / float(divs)
-			uvs[row_offset + i] = Vector2(u_frac, v_frac)
+	var uvs: PackedVector2Array = tile_data.get("uvs", PackedVector2Array())
+	if uvs.size() != vertices.size():
+		var divs := cached_render_divs
+		var stride := divs + 1
+		uvs = PackedVector2Array()
+		uvs.resize(vertices.size())
+		var inv_divs := 1.0 / float(divs)
+		for j in range(stride):
+			var v_frac := float(j) * inv_divs
+			var row_offset := j * stride
+			for i in range(stride):
+				uvs[row_offset + i] = Vector2(float(i) * inv_divs, v_frac)
 
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
@@ -543,6 +554,9 @@ func _rasterize_river_capsule(p0: Vector2, p1: Vector2, half_w_m: float, tier: i
 func get_cell_river_tier(cx: int, cy: int) -> int:
 	if cx < 0 or cy < 0 or cx >= river_mask_size or cy >= river_mask_size:
 		return 0
+	var idx := cy * river_mask_size + cx
+	if idx < river_mask_bytes.size():
+		return int(river_mask_bytes[idx])
 	if river_tier_image == null:
 		return 0
 	return int(round(river_tier_image.get_pixel(cx, cy).r * 255.0))
@@ -555,13 +569,36 @@ static func get_river_tier_name(tier: int) -> String:
 		_: return ""
 
 func count_selected_river_cells() -> int:
-	if river_byte_indices.is_empty() or selection_display_image == null:
+	if river_byte_indices.is_empty():
+		return 0
+	var side := selection_mask_size
+	if side <= 0:
+		return 0
+	var has_rect := active_selection_rect.has_area()
+	var rx0 := active_selection_rect.position.x
+	var ry0 := active_selection_rect.position.y
+	var rx1 := rx0 + active_selection_rect.size.x
+	var ry1 := ry0 + active_selection_rect.size.y
+	var n := committed_bytes.size()
+	var total := 0
+	if n == side * side:
+		for idx in river_byte_indices:
+			if idx >= 0 and idx < n:
+				if committed_bytes[idx] >= 128:
+					total += 1
+				elif has_rect:
+					var cx := idx % side
+					@warning_ignore("integer_division")
+					var cy := idx / side
+					if cx >= rx0 and cx < rx1 and cy >= ry0 and cy < ry1:
+						total += 1
+		return total
+	if selection_display_image == null:
 		return 0
 	var sel_bytes := selection_display_image.get_data()
-	var n := sel_bytes.size()
-	var total := 0
+	var sn := sel_bytes.size()
 	for idx in river_byte_indices:
-		if idx >= 0 and idx < n and sel_bytes[idx] >= 128:
+		if idx >= 0 and idx < sn and sel_bytes[idx] >= 128:
 			total += 1
 	return total
 
@@ -594,10 +631,12 @@ func rebuild_city_rivers(height_range: float) -> void:
 
 	var max_cells := int(tile_size_m / cell_size_m)
 	river_mask_size = max_cells
+	river_mask_bytes = PackedByteArray()
 	river_byte_indices = PackedInt32Array()
 	if max_cells > 0:
 		river_tier_image = Image.create(max_cells, max_cells, false, Image.FORMAT_L8)
 		river_tier_image.fill(Color.BLACK)
+		river_mask_bytes.resize(max_cells * max_cells)
 	else:
 		river_tier_image = null
 		return
@@ -616,27 +655,29 @@ func rebuild_city_rivers(height_range: float) -> void:
 		_apply_river_cell_tex_to_terrain()
 		return
 
-	var river_bytes := river_tier_image.get_data()
+	var river_bytes := river_mask_bytes
 	var total_river_cells := 0
+	var build_fallback_ribbons := (_get_terrain_shader_mat() == null)
 
 	var c0 := tile_corners[0]
 	var u_axis := (tile_corners[1] - c0).normalized()
 	var v_axis := (tile_corners[3] - c0).normalized()
 
 	var mat_by_tier := {}
-	var colors := {
-		1: Color(0.20, 0.56, 0.80, 0.82),
-		2: Color(0.14, 0.50, 0.78, 0.90),
-		3: Color(0.12, 0.46, 0.76, 0.96),
-	}
-	for tier in [1, 2, 3]:
-		var mat := StandardMaterial3D.new()
-		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		mat.albedo_color = colors[tier]
-		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-		mat.render_priority = 3
-		mat_by_tier[tier] = mat
+	if build_fallback_ribbons:
+		var colors := {
+			1: Color(0.20, 0.56, 0.80, 0.82),
+			2: Color(0.14, 0.50, 0.78, 0.90),
+			3: Color(0.12, 0.46, 0.76, 0.96),
+		}
+		for tier in [1, 2, 3]:
+			var mat := StandardMaterial3D.new()
+			mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			mat.albedo_color = colors[tier]
+			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+			mat.render_priority = 3
+			mat_by_tier[tier] = mat
 
 	for tier in [1, 2, 3]:
 		var verts := PackedVector3Array()
@@ -669,38 +710,38 @@ func rebuild_city_rivers(height_range: float) -> void:
 					continue
 				# Write exact per-cell river tier into cell data mask
 				total_river_cells += _rasterize_river_capsule(c_uv0, c_uv1, half_w, tier, max_cells, river_bytes)
-				# Subdivide clipped span so fallback ribbon hugs City View terrain slopes smoothly
-				var sub_steps := maxi(1, int(ceil(seg_len / 120.0)))
-				for s in range(sub_steps):
-					var f0 := float(s) / float(sub_steps)
-					var f1 := float(s + 1) / float(sub_steps)
-					var s0 := c_uv0.lerp(c_uv1, f0)
-					var s1 := c_uv0.lerp(c_uv1, f1)
-					var w0 := _sample_city_surface_pos(s0.x, s0.y, y_lift)
-					var w1 := _sample_city_surface_pos(s1.x, s1.y, y_lift)
-					var dir := w1 - w0
-					dir.y = 0.0
-					var dlen := dir.length()
-					if dlen < 0.001:
-						continue
-					var side := Vector3(-dir.z / dlen, 0.0, dir.x / dlen) * half_w
-					verts.append(w0 - side)
-					verts.append(w0 + side)
-					verts.append(w1 + side)
-					verts.append(w0 - side)
-					verts.append(w1 + side)
-					verts.append(w1 - side)
-		if verts.is_empty():
-			continue
-		var arrays: Array = []
-		arrays.resize(Mesh.ARRAY_MAX)
-		arrays[Mesh.ARRAY_VERTEX] = verts
-		var mesh := ArrayMesh.new()
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-		var mi := MeshInstance3D.new()
-		mi.mesh = mesh
-		mi.material_override = mat_by_tier[tier]
-		rivers_mesh_node.add_child(mi)
+				if build_fallback_ribbons:
+					# Subdivide clipped span so fallback ribbon hugs City View terrain slopes smoothly
+					var sub_steps := maxi(1, int(ceil(seg_len / 120.0)))
+					for s in range(sub_steps):
+						var f0 := float(s) / float(sub_steps)
+						var f1 := float(s + 1) / float(sub_steps)
+						var s0 := c_uv0.lerp(c_uv1, f0)
+						var s1 := c_uv0.lerp(c_uv1, f1)
+						var w0 := _sample_city_surface_pos(s0.x, s0.y, y_lift)
+						var w1 := _sample_city_surface_pos(s1.x, s1.y, y_lift)
+						var dir := w1 - w0
+						dir.y = 0.0
+						var dlen := dir.length()
+						if dlen < 0.001:
+							continue
+						var side := Vector3(-dir.z / dlen, 0.0, dir.x / dlen) * half_w
+						verts.append(w0 - side)
+						verts.append(w0 + side)
+						verts.append(w1 + side)
+						verts.append(w0 - side)
+						verts.append(w1 + side)
+						verts.append(w1 - side)
+		if build_fallback_ribbons and not verts.is_empty():
+			var arrays: Array = []
+			arrays.resize(Mesh.ARRAY_MAX)
+			arrays[Mesh.ARRAY_VERTEX] = verts
+			var mesh := ArrayMesh.new()
+			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+			var mi := MeshInstance3D.new()
+			mi.mesh = mesh
+			mi.material_override = mat_by_tier[tier]
+			rivers_mesh_node.add_child(mi)
 
 	# Merge backend carved 10m river cells so shader water & carved terrain always agree with zero gaps
 	if cell_res_10m == max_cells and cell_river_10m.size() == river_bytes.size():
@@ -711,6 +752,7 @@ func rebuild_city_rivers(height_range: float) -> void:
 					total_river_cells += 1
 				river_bytes[idx] = b
 
+	river_mask_bytes = river_bytes
 	if total_river_cells > 0:
 		river_tier_image = Image.create_from_data(max_cells, max_cells, false, Image.FORMAT_L8, river_bytes)
 		river_byte_indices.resize(total_river_cells)
@@ -766,21 +808,45 @@ func rebuild_trees() -> void:
 
 	var has_10m := (cell_res_10m == max_cells and cell_heights_10m.size() == max_cells * max_cells and cell_bump_10m.size() == max_cells * max_cells)
 	var elev_range := maxf(1.0 - target_sea_level, 0.0001)
+	var inv_elev_range := 1.0 / elev_range
+	var inv_tile_size := 1.0 / tile_size_m
+	var inv_255 := 1.0 / 255.0
+	var slope_scale := 1.5 * inv_255
+	var sea_cutoff := target_sea_level + 0.0004
 	var c0 := tile_corners[0]
 	var c1 := tile_corners[1]
 	var c2 := tile_corners[2]
 	var c3 := tile_corners[3]
+	var du_x := (c1.x - c0.x) * inv_tile_size
+	var du_z := (c1.z - c0.z) * inv_tile_size
+	var dv_x := (c3.x - c0.x) * inv_tile_size
+	var dv_z := (c3.z - c0.z) * inv_tile_size
+	var total_cells := max_cells * max_cells
+	var has_river10 := has_10m and cell_river_10m.size() >= total_cells
+	var has_river_bytes := river_mask_size == max_cells and river_mask_bytes.size() == total_cells
+	var has_river_img := (not has_river_bytes) and river_tier_image != null and river_mask_size == max_cells
+	var has_slope := has_10m and cell_slope_10m.size() >= total_cells
+	var has_dep := has_10m and cell_dep_10m.size() >= total_cells
+	var has_flow := has_10m and cell_flow_10m.size() >= total_cells
+	var base_seed: int = triangle_id * 1442695041 + tile_id * 2246822519
+	var salt11_seed: int = base_seed + 11 * 3266489917
+	var inv_hash_max := 1.0 / 2147483647.0
+	var prob_coeff := 0.52 * tree_density
+	var inv_650 := 1.0 / 650.0
+	var inv_180 := 1.0 / 180.0
+	var max_cell_idx := max_cells - 1
 
 	# Scatter evenly across the ENTIRE tile (never stop halfway in row-major order!)
 	# Choose a grid stride so the whole tile fits comfortably under MAX_SCATTERED_TREES.
 	var stride_cells := 3 if tree_density >= 1.25 else (4 if tree_density >= 0.75 else 5)
+	var stride_f := float(stride_cells)
 	var trunk_transforms: Array[Transform3D] = []
 	var cone_transforms: Array[Transform3D] = []
 	var cone_colors: Array[Color] = []
 	var sphere_transforms: Array[Transform3D] = []
 	var sphere_colors: Array[Color] = []
 
-	var cells_per_row := int(ceil(float(max_cells) / float(stride_cells)))
+	var cells_per_row := int(ceil(float(max_cells) / stride_f))
 	var total_candidates := cells_per_row * cells_per_row
 	# Coprime linear step visits every cell block in pseudo-random order across the ENTIRE tile,
 	# so even if MAX_SCATTERED_TREES is ever reached, density thins uniformly instead of making a hard line!
@@ -792,111 +858,195 @@ func rebuild_trees() -> void:
 
 	var total_trees := 0
 	var start_idx := int(_tree_hash01(triangle_id, tile_id, 99) * float(maxi(1, total_candidates)))
+	var flat := start_idx % maxi(1, total_candidates)
+	var s_div := cached_render_divs
+	var s_stride := s_div + 1
+	var has_cached_hf := (not has_10m) and (cached_height_factors.size() == s_stride * s_stride)
+
 	for k in range(total_candidates):
 		if total_trees >= MAX_SCATTERED_TREES:
 			break
-		var flat := (start_idx + k * prime_step) % total_candidates
 		var gx_b := flat % cells_per_row
 		@warning_ignore("integer_division")
 		var gy_b := flat / cells_per_row
+		flat += prime_step
+		if flat >= total_candidates:
+			flat -= total_candidates
+
 		var cx := gx_b * stride_cells
 		var cy := gy_b * stride_cells
-		var jx := int(_tree_hash01(cx, cy, 1) * float(stride_cells))
-		var jy := int(_tree_hash01(cx, cy, 2) * float(stride_cells))
-		var sx := clampi(cx + jx, 0, max_cells - 1)
-		var sy := clampi(cy + jy, 0, max_cells - 1)
+		var h_base_c: int = cx * 374761393 + cy * 668265263 + base_seed
+		var h1: int = (h_base_c + 3266489917) & 0x7FFFFFFF
+		h1 = ((h1 ^ (h1 >> 13)) * 1274126177) & 0x7FFFFFFF
+		h1 = (h1 ^ (h1 >> 16)) & 0x7FFFFFFF
+		var h2: int = (h_base_c + 2 * 3266489917) & 0x7FFFFFFF
+		h2 = ((h2 ^ (h2 >> 13)) * 1274126177) & 0x7FFFFFFF
+		h2 = (h2 ^ (h2 >> 16)) & 0x7FFFFFFF
+		var sx := cx + int(float(h1) * inv_hash_max * stride_f)
+		if sx > max_cell_idx:
+			sx = max_cell_idx
+		var sy := cy + int(float(h2) * inv_hash_max * stride_f)
+		if sy > max_cell_idx:
+			sy = max_cell_idx
 		var idx := sy * max_cells + sx
 
 		# Exclude water, river channels, very steep cliffs, and high alpine/snow
 		var r_tier := 0
-		if has_10m and idx < cell_river_10m.size():
+		if has_river10:
 			r_tier = int(cell_river_10m[idx])
 		if r_tier == 0:
-			r_tier = get_cell_river_tier(sx, sy)
+			if has_river_bytes:
+				r_tier = int(river_mask_bytes[idx])
+			elif has_river_img:
+				r_tier = int(round(river_tier_image.get_pixel(sx, sy).r * 255.0))
 		if r_tier > 0:
 			continue
 
 		var hf := 0.0
+		var elev_ratio := 0.0
 		var ground_y := 0.0
 		var slp := 0.0
 		var dep := 0.45
 		var flw := 0.25
 		var u_m := (float(sx) + 0.5) * cell_size_m
 		var v_m := (float(sy) + 0.5) * cell_size_m
-		var u_frac := u_m / tile_size_m
-		var v_frac := v_m / tile_size_m
-		var wxz := (c0.lerp(c1, u_frac)).lerp(c3.lerp(c2, u_frac), v_frac)
 
 		if has_10m:
 			hf = cell_bump_10m[idx]
+			if hf <= sea_cutoff:
+				continue
+			if has_slope:
+				slp = float(cell_slope_10m[idx]) * slope_scale
+				if slp > 0.56:
+					continue
+			elev_ratio = clampf((hf - target_sea_level) * inv_elev_range, 0.0, 1.0)
+			if elev_ratio > 0.62:
+				continue
 			ground_y = cell_heights_10m[idx]
-			if idx < cell_slope_10m.size():
-				slp = float(cell_slope_10m[idx]) / 255.0 * 1.5
-			if idx < cell_dep_10m.size():
-				dep = float(cell_dep_10m[idx]) / 255.0
-			if idx < cell_flow_10m.size():
-				flw = float(cell_flow_10m[idx]) / 255.0
+			if has_dep:
+				dep = float(cell_dep_10m[idx]) * inv_255
+			if has_flow:
+				flw = float(cell_flow_10m[idx]) * inv_255
 		else:
-			var p := _sample_city_surface_pos(u_m, v_m, 0.0)
-			ground_y = p.y
-			var s_div := cached_render_divs
-			var s_stride := s_div + 1
-			if cached_height_factors.size() == s_stride * s_stride:
+			var u_frac := u_m * inv_tile_size
+			var v_frac := v_m * inv_tile_size
+			if has_cached_hf:
 				var gx := clampi(int(u_frac * float(s_div)), 0, s_div - 1)
 				var gy := clampi(int(v_frac * float(s_div)), 0, s_div - 1)
 				hf = cached_height_factors[gy * s_stride + gx]
-
-		# Only hard-exclude actual ocean water; taper smoothly across the beach & coastal lowlands!
-		if hf <= target_sea_level + 0.0004:
-			continue
-		var elev_ratio := clampf((hf - target_sea_level) / elev_range, 0.0, 1.0)
-		if elev_ratio > 0.62 or slp > 0.56:
-			continue
+			if hf <= sea_cutoff:
+				continue
+			elev_ratio = clampf((hf - target_sea_level) * inv_elev_range, 0.0, 1.0)
+			if elev_ratio > 0.62:
+				continue
+			ground_y = _sample_city_surface_pos(u_m, v_m, 0.0).y
 
 		# Smooth coastal fade so trees grow sparser & sparser toward the shoreline (no sharp cutoff!)
 		var coast_fade := smoothstep(0.0008, 0.014, elev_ratio)
-		var grove := _forest_patch_noise(u_m / 650.0, v_m / 650.0) * 0.65 + _forest_patch_noise(u_m / 180.0, v_m / 180.0) * 0.35
+
+		# Inline 2-octave smooth 2D value noise (exact parity with _forest_patch_noise)
+		var nx1 := u_m * inv_650
+		var ny1 := v_m * inv_650
+		var ix1 := int(floor(nx1))
+		var iy1 := int(floor(ny1))
+		var fx1 := nx1 - float(ix1)
+		var fy1 := ny1 - float(iy1)
+		var ux1 := fx1 * fx1 * (3.0 - 2.0 * fx1)
+		var uy1 := fy1 * fy1 * (3.0 - 2.0 * fy1)
+		var n1x0 := ix1 * 374761393 + salt11_seed
+		var n1x1 := (ix1 + 1) * 374761393 + salt11_seed
+		var n1y0 := iy1 * 668265263
+		var n1y1 := (iy1 + 1) * 668265263
+		var ha := (n1x0 + n1y0) & 0x7FFFFFFF; ha = ((ha ^ (ha >> 13)) * 1274126177) & 0x7FFFFFFF; ha = (ha ^ (ha >> 16)) & 0x7FFFFFFF
+		var hb := (n1x1 + n1y0) & 0x7FFFFFFF; hb = ((hb ^ (hb >> 13)) * 1274126177) & 0x7FFFFFFF; hb = (hb ^ (hb >> 16)) & 0x7FFFFFFF
+		var hc := (n1x0 + n1y1) & 0x7FFFFFFF; hc = ((hc ^ (hc >> 13)) * 1274126177) & 0x7FFFFFFF; hc = (hc ^ (hc >> 16)) & 0x7FFFFFFF
+		var hd := (n1x1 + n1y1) & 0x7FFFFFFF; hd = ((hd ^ (hd >> 13)) * 1274126177) & 0x7FFFFFFF; hd = (hd ^ (hd >> 16)) & 0x7FFFFFFF
+		var g1 := lerpf(lerpf(float(ha) * inv_hash_max, float(hb) * inv_hash_max, ux1), lerpf(float(hc) * inv_hash_max, float(hd) * inv_hash_max, ux1), uy1)
+
+		var nx2 := u_m * inv_180
+		var ny2 := v_m * inv_180
+		var ix2 := int(floor(nx2))
+		var iy2 := int(floor(ny2))
+		var fx2 := nx2 - float(ix2)
+		var fy2 := ny2 - float(iy2)
+		var ux2 := fx2 * fx2 * (3.0 - 2.0 * fx2)
+		var uy2 := fy2 * fy2 * (3.0 - 2.0 * fy2)
+		var n2x0 := ix2 * 374761393 + salt11_seed
+		var n2x1 := (ix2 + 1) * 374761393 + salt11_seed
+		var n2y0 := iy2 * 668265263
+		var n2y1 := (iy2 + 1) * 668265263
+		var ha2 := (n2x0 + n2y0) & 0x7FFFFFFF; ha2 = ((ha2 ^ (ha2 >> 13)) * 1274126177) & 0x7FFFFFFF; ha2 = (ha2 ^ (ha2 >> 16)) & 0x7FFFFFFF
+		var hb2 := (n2x1 + n2y0) & 0x7FFFFFFF; hb2 = ((hb2 ^ (hb2 >> 13)) * 1274126177) & 0x7FFFFFFF; hb2 = (hb2 ^ (hb2 >> 16)) & 0x7FFFFFFF
+		var hc2 := (n2x0 + n2y1) & 0x7FFFFFFF; hc2 = ((hc2 ^ (hc2 >> 13)) * 1274126177) & 0x7FFFFFFF; hc2 = (hc2 ^ (hc2 >> 16)) & 0x7FFFFFFF
+		var hd2 := (n2x1 + n2y1) & 0x7FFFFFFF; hd2 = ((hd2 ^ (hd2 >> 13)) * 1274126177) & 0x7FFFFFFF; hd2 = (hd2 ^ (hd2 >> 16)) & 0x7FFFFFFF
+		var g2 := lerpf(lerpf(float(ha2) * inv_hash_max, float(hb2) * inv_hash_max, ux2), lerpf(float(hc2) * inv_hash_max, float(hd2) * inv_hash_max, ux2), uy2)
+
+		var grove := g1 * 0.65 + g2 * 0.35
 		var riparian_boost := smoothstep(0.35, 0.80, flw) * 0.35
 		var soil_boost := dep * 0.25
 		var alt_fade := 1.0 - smoothstep(0.40, 0.62, elev_ratio)
 		var slope_fade := 1.0 - smoothstep(0.28, 0.56, slp)
-		var prob := maxf(0.0, grove - 0.32 + riparian_boost + soil_boost) * coast_fade * alt_fade * slope_fade * 0.52 * tree_density
-		if _tree_hash01(sx, sy, 3) >= prob:
+		var prob := maxf(0.0, grove - 0.32 + riparian_boost + soil_boost) * coast_fade * alt_fade * slope_fade * prob_coeff
+
+		var h_base_s: int = sx * 374761393 + sy * 668265263 + base_seed
+		var h3: int = (h_base_s + 3 * 3266489917) & 0x7FFFFFFF
+		h3 = ((h3 ^ (h3 >> 13)) * 1274126177) & 0x7FFFFFFF
+		h3 = (h3 ^ (h3 >> 16)) & 0x7FFFFFFF
+		if float(h3) * inv_hash_max >= prob:
 			continue
 
 		# Slight jitter inside the validated 10m cell (never wanders into adjacent river/cliff/ocean cells)
-		var jit_u := (_tree_hash01(sx, sy, 4) - 0.5) * cell_size_m * 0.80
-		var jit_v := (_tree_hash01(sx, sy, 5) - 0.5) * cell_size_m * 0.80
-		var world_pos := _sample_city_surface_pos(u_m + jit_u, v_m + jit_v, 0.0) if not has_10m else Vector3(
-			wxz.x + jit_u * (c1.x - c0.x) / tile_size_m + jit_v * (c3.x - c0.x) / tile_size_m,
-			ground_y,
-			wxz.z + jit_u * (c1.z - c0.z) / tile_size_m + jit_v * (c3.z - c0.z) / tile_size_m
-		)
+		var h4: int = (h_base_s + 4 * 3266489917) & 0x7FFFFFFF; h4 = ((h4 ^ (h4 >> 13)) * 1274126177) & 0x7FFFFFFF; h4 = (h4 ^ (h4 >> 16)) & 0x7FFFFFFF
+		var h5: int = (h_base_s + 5 * 3266489917) & 0x7FFFFFFF; h5 = ((h5 ^ (h5 >> 13)) * 1274126177) & 0x7FFFFFFF; h5 = (h5 ^ (h5 >> 16)) & 0x7FFFFFFF
+		var jit_u := (float(h4) * inv_hash_max - 0.5) * cell_size_m * 0.80
+		var jit_v := (float(h5) * inv_hash_max - 0.5) * cell_size_m * 0.80
+		var world_pos: Vector3
+		if has_10m:
+			var u_frac := u_m * inv_tile_size
+			var v_frac := v_m * inv_tile_size
+			var wxz := (c0.lerp(c1, u_frac)).lerp(c3.lerp(c2, u_frac), v_frac)
+			world_pos = Vector3(
+				wxz.x + jit_u * du_x + jit_v * dv_x,
+				ground_y,
+				wxz.z + jit_u * du_z + jit_v * dv_z
+			)
+		else:
+			world_pos = _sample_city_surface_pos(u_m + jit_u, v_m + jit_v, 0.0)
+
+		var h6: int = (h_base_s + 6 * 3266489917) & 0x7FFFFFFF; h6 = ((h6 ^ (h6 >> 13)) * 1274126177) & 0x7FFFFFFF; h6 = (h6 ^ (h6 >> 16)) & 0x7FFFFFFF
+		var h7: int = (h_base_s + 7 * 3266489917) & 0x7FFFFFFF; h7 = ((h7 ^ (h7 >> 13)) * 1274126177) & 0x7FFFFFFF; h7 = (h7 ^ (h7 >> 16)) & 0x7FFFFFFF
+		var h8: int = (h_base_s + 8 * 3266489917) & 0x7FFFFFFF; h8 = ((h8 ^ (h8 >> 13)) * 1274126177) & 0x7FFFFFFF; h8 = (h8 ^ (h8 >> 16)) & 0x7FFFFFFF
+		var h9: int = (h_base_s + 9 * 3266489917) & 0x7FFFFFFF; h9 = ((h9 ^ (h9 >> 13)) * 1274126177) & 0x7FFFFFFF; h9 = (h9 ^ (h9 >> 16)) & 0x7FFFFFFF
+		var h10: int = (h_base_s + 10 * 3266489917) & 0x7FFFFFFF; h10 = ((h10 ^ (h10 >> 13)) * 1274126177) & 0x7FFFFFFF; h10 = (h10 ^ (h10 >> 16)) & 0x7FFFFFFF
 
 		var coast_scale := lerpf(0.62, 1.0, coast_fade)
-		var scale_f := lerpf(0.80, 1.65, _tree_hash01(sx, sy, 6)) * coast_scale
-		var yaw := _tree_hash01(sx, sy, 7) * TAU
-		var rot_basis := Basis(Vector3.UP, yaw)
+		var scale_f := lerpf(0.80, 1.65, float(h6) * inv_hash_max) * coast_scale
+		var yaw := float(h7) * inv_hash_max * TAU
+		var cos_y := cos(yaw) * scale_f
+		var sin_y := sin(yaw) * scale_f
+		var bx := Vector3(cos_y, 0.0, -sin_y)
+		var bz := Vector3(sin_y, 0.0, cos_y)
 		var sink_y := world_pos.y - 0.9 * scale_f
 		var trunk_h := 10.0 * scale_f
-		var trunk_b := rot_basis.scaled(Vector3(scale_f, scale_f, scale_f))
+		var trunk_b := Basis(bx, Vector3(0.0, scale_f, 0.0), bz)
 		trunk_transforms.append(Transform3D(trunk_b, Vector3(world_pos.x, sink_y + trunk_h * 0.5, world_pos.z)))
 		last_tree_positions.append(world_pos)
 
 		# Conifers (cones) favor higher cooler elevations; broadleaf (spheres) favor valleys & riverbanks
 		var pine_prob := smoothstep(0.16, 0.44, elev_ratio) * (1.0 - riparian_boost * 0.6)
-		var is_pine := _tree_hash01(sx, sy, 8) < pine_prob
-		var shade := lerpf(0.78, 1.18, _tree_hash01(sx, sy, 9))
+		var is_pine := float(h8) * inv_hash_max < pine_prob
+		var shade := lerpf(0.78, 1.18, float(h9) * inv_hash_max)
 		if is_pine:
 			var ch := 16.0 * scale_f
-			var cb := rot_basis.scaled(Vector3(scale_f, scale_f * lerpf(0.95, 1.30, _tree_hash01(sx, sy, 10)), scale_f))
+			var cb := Basis(bx, Vector3(0.0, scale_f * lerpf(0.95, 1.30, float(h10) * inv_hash_max), 0.0), bz)
 			cone_transforms.append(Transform3D(cb, Vector3(world_pos.x, sink_y + trunk_h * 0.58 + ch * 0.36, world_pos.z)))
 			cone_colors.append(Color(0.11 * shade, 0.28 * shade, 0.14 * shade, 1.0))
 		else:
 			var sr := 4.8 * scale_f
-			var sq_y := lerpf(0.78, 1.12, _tree_hash01(sx, sy, 10))
-			var sb := rot_basis.scaled(Vector3(scale_f, scale_f * sq_y, scale_f))
-			var warm := _tree_hash01(sx, sy, 12) * 0.08
+			var sq_y := lerpf(0.78, 1.12, float(h10) * inv_hash_max)
+			var sb := Basis(bx, Vector3(0.0, scale_f * sq_y, 0.0), bz)
+			var h12: int = (h_base_s + 12 * 3266489917) & 0x7FFFFFFF; h12 = ((h12 ^ (h12 >> 13)) * 1274126177) & 0x7FFFFFFF; h12 = (h12 ^ (h12 >> 16)) & 0x7FFFFFFF
+			var warm := float(h12) * inv_hash_max * 0.08
 			sphere_transforms.append(Transform3D(sb, Vector3(world_pos.x, sink_y + trunk_h * 0.80 + sr * 0.45 * sq_y, world_pos.z)))
 			sphere_colors.append(Color((0.18 + warm) * shade, (0.40 + warm * 0.5) * shade, 0.13 * shade, 1.0))
 		total_trees += 1
@@ -990,6 +1140,9 @@ func _ensure_selection_buffers() -> void:
 		selection_mask_size = max_cells
 		committed_selection_image = Image.create(max_cells, max_cells, false, Image.FORMAT_L8)
 		committed_selection_image.fill(Color.BLACK)
+		committed_bytes = PackedByteArray()
+		committed_bytes.resize(max_cells * max_cells)
+		committed_cell_count = 0
 		selection_display_image = Image.create(max_cells, max_cells, false, Image.FORMAT_L8)
 		selection_display_image.fill(Color.BLACK)
 		selection_texture = ImageTexture.create_from_image(selection_display_image)
@@ -1071,7 +1224,20 @@ func _commit_active_rect() -> void:
 	if committed_selection_image == null or not active_selection_rect.has_area():
 		return
 	committed_selection_image.fill_rect(active_selection_rect, Color.WHITE)
-	committed_has_cells = true
+	var side := selection_mask_size
+	if side > 0 and committed_bytes.size() == side * side:
+		var rx0 := maxi(0, active_selection_rect.position.x)
+		var ry0 := maxi(0, active_selection_rect.position.y)
+		var rx1 := mini(side, active_selection_rect.position.x + active_selection_rect.size.x)
+		var ry1 := mini(side, active_selection_rect.position.y + active_selection_rect.size.y)
+		for cy in range(ry0, ry1):
+			var row_off := cy * side
+			for cx in range(rx0, rx1):
+				var idx := row_off + cx
+				if committed_bytes[idx] == 0:
+					committed_bytes[idx] = 255
+					committed_cell_count += 1
+	committed_has_cells = committed_cell_count > 0
 	active_selection_rect = Rect2i()
 
 func update_selection_overlay() -> void:
@@ -1090,8 +1256,28 @@ func update_selection_overlay() -> void:
 
 	if not committed_has_cells:
 		selected_cell_count = active_selection_rect.size.x * active_selection_rect.size.y
+	elif not active_selection_rect.has_area():
+		selected_cell_count = committed_cell_count
+		if selected_cell_count == 0:
+			committed_has_cells = false
+			selection_mesh.visible = false
+			return
 	else:
-		selected_cell_count = selection_display_image.get_data().count(255)
+		var side := selection_mask_size
+		var extra := 0
+		if side > 0 and committed_bytes.size() == side * side:
+			var rx0 := maxi(0, active_selection_rect.position.x)
+			var ry0 := maxi(0, active_selection_rect.position.y)
+			var rx1 := mini(side, active_selection_rect.position.x + active_selection_rect.size.x)
+			var ry1 := mini(side, active_selection_rect.position.y + active_selection_rect.size.y)
+			for cy in range(ry0, ry1):
+				var row_off := cy * side
+				for cx in range(rx0, rx1):
+					if committed_bytes[row_off + cx] == 0:
+						extra += 1
+			selected_cell_count = committed_cell_count + extra
+		else:
+			selected_cell_count = selection_display_image.get_data().count(255)
 		if selected_cell_count == 0:
 			committed_has_cells = false
 			selection_mesh.visible = false
@@ -1103,6 +1289,11 @@ func update_selection_overlay() -> void:
 func is_cell_selected(cx: int, cy: int) -> bool:
 	if cx < 0 or cy < 0 or cx >= selection_mask_size or cy >= selection_mask_size:
 		return false
+	if active_selection_rect.has_area() and active_selection_rect.has_point(Vector2i(cx, cy)):
+		return true
+	var idx := cy * selection_mask_size + cx
+	if idx < committed_bytes.size():
+		return committed_bytes[idx] >= 128
 	if selection_display_image == null:
 		return false
 	return selection_display_image.get_pixel(cx, cy).r > 0.5
@@ -1110,6 +1301,8 @@ func is_cell_selected(cx: int, cy: int) -> bool:
 func clear_cell_selection() -> void:
 	_ensure_selection_buffers()
 	committed_selection_image.fill(Color.BLACK)
+	committed_bytes.fill(0)
+	committed_cell_count = 0
 	committed_has_cells = false
 	active_selection_rect = Rect2i()
 	selected_cell_count = 0
@@ -1132,8 +1325,14 @@ func apply_cell_selection(hit: Vector2i, shift_pressed: bool) -> void:
 	else:
 		# Default multi-select toggle (no Ctrl needed).
 		_commit_active_rect()
-		if committed_selection_image.get_pixel(hit.x, hit.y).r > 0.5:
+		var idx := hit.y * selection_mask_size + hit.x
+		var was_selected := (committed_bytes[idx] >= 128) if idx < committed_bytes.size() else (committed_selection_image.get_pixel(hit.x, hit.y).r > 0.5)
+		if was_selected:
 			committed_selection_image.set_pixel(hit.x, hit.y, Color.BLACK)
+			if idx < committed_bytes.size() and committed_bytes[idx] != 0:
+				committed_bytes[idx] = 0
+				committed_cell_count = maxi(0, committed_cell_count - 1)
+				committed_has_cells = committed_cell_count > 0
 			if selected_cell_coords == hit:
 				selected_cell_coords = Vector2i(-1, -1)
 		else:
@@ -1358,57 +1557,65 @@ func get_cell_sample(cell_x: int, cell_y: int) -> Dictionary:
 
 func update_hover_cell_mesh() -> void:
 	if hovered_cell_coords.x < 0 or hovered_cell_coords == selected_cell_coords:
-		hover_cell_mesh.mesh = null
+		hover_cell_mesh.visible = false
 		return
 
 	var corners := get_cell_corners(hovered_cell_coords.x, hovered_cell_coords.y)
 	if corners.size() < 4:
-		hover_cell_mesh.mesh = null
+		hover_cell_mesh.visible = false
 		return
 
-	var im := ImmediateMesh.new()
-	im.surface_begin(Mesh.PRIMITIVE_LINES)
-	for i in range(4):
-		var p1 := corners[i] + Vector3(0, 1.0, 0)
-		var p2 := corners[(i + 1) % 4] + Vector3(0, 1.0, 0)
-		im.surface_add_vertex(p1)
-		im.surface_add_vertex(p2)
-	im.surface_end()
+	if _hover_cell_im == null:
+		_hover_cell_im = ImmediateMesh.new()
+		_hover_cell_mat = StandardMaterial3D.new()
+		_hover_cell_mat.albedo_color = Color(0.35, 0.85, 1.0, 0.90)
+		_hover_cell_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_hover_cell_mat.no_depth_test = true
+		_hover_cell_mat.render_priority = 5
+		hover_cell_mesh.mesh = _hover_cell_im
+		hover_cell_mesh.material_override = _hover_cell_mat
+	else:
+		_hover_cell_im.clear_surfaces()
 
-	var hover_mat := StandardMaterial3D.new()
-	hover_mat.albedo_color = Color(0.35, 0.85, 1.0, 0.90)
-	hover_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	hover_mat.no_depth_test = true
-	hover_mat.render_priority = 5
-	hover_cell_mesh.mesh = im
-	hover_cell_mesh.material_override = hover_mat
+	var lift := Vector3(0, 1.0, 0)
+	_hover_cell_im.surface_begin(Mesh.PRIMITIVE_LINES)
+	for i in range(4):
+		_hover_cell_im.surface_add_vertex(corners[i] + lift)
+		_hover_cell_im.surface_add_vertex(corners[(i + 1) % 4] + lift)
+	_hover_cell_im.surface_end()
+	hover_cell_mesh.mesh = _hover_cell_im
+	hover_cell_mesh.visible = true
 
 func update_selected_cell_mesh() -> void:
 	if selected_cell_coords.x < 0:
-		selected_cell_mesh.mesh = null
+		selected_cell_mesh.visible = false
 		return
 
 	var corners := get_cell_corners(selected_cell_coords.x, selected_cell_coords.y)
 	if corners.size() < 4:
-		selected_cell_mesh.mesh = null
+		selected_cell_mesh.visible = false
 		return
 
-	var im := ImmediateMesh.new()
-	im.surface_begin(Mesh.PRIMITIVE_LINES)
-	for i in range(4):
-		var p1 := corners[i] + Vector3(0, 1.2, 0)
-		var p2 := corners[(i + 1) % 4] + Vector3(0, 1.2, 0)
-		im.surface_add_vertex(p1)
-		im.surface_add_vertex(p2)
-	im.surface_end()
+	if _selected_cell_im == null:
+		_selected_cell_im = ImmediateMesh.new()
+		_selected_cell_mat = StandardMaterial3D.new()
+		_selected_cell_mat.albedo_color = Color.WHITE
+		_selected_cell_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_selected_cell_mat.no_depth_test = true
+		_selected_cell_mat.render_priority = 10
+		selected_cell_mesh.mesh = _selected_cell_im
+		selected_cell_mesh.material_override = _selected_cell_mat
+	else:
+		_selected_cell_im.clear_surfaces()
 
-	var sel_mat := StandardMaterial3D.new()
-	sel_mat.albedo_color = Color.WHITE
-	sel_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	sel_mat.no_depth_test = true
-	sel_mat.render_priority = 10
-	selected_cell_mesh.mesh = im
-	selected_cell_mesh.material_override = sel_mat
+	var lift := Vector3(0, 1.2, 0)
+	_selected_cell_im.surface_begin(Mesh.PRIMITIVE_LINES)
+	for i in range(4):
+		_selected_cell_im.surface_add_vertex(corners[i] + lift)
+		_selected_cell_im.surface_add_vertex(corners[(i + 1) % 4] + lift)
+	_selected_cell_im.surface_end()
+	selected_cell_mesh.mesh = _selected_cell_im
+	selected_cell_mesh.visible = true
 
 func get_cell_at_mouse(screen_pos: Vector2) -> Vector2i:
 	if tile_corners.size() < 4 or not is_instance_valid(camera):
@@ -1615,26 +1822,26 @@ func centralize_view() -> void:
 	update_compass()
 
 func _handle_keyboard_navigation(delta: float) -> void:
+	var move_x := 0.0
+	var move_y := 0.0
+
+	if move_forward or Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
+		move_y += 1.0
+	if move_backward or Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
+		move_y -= 1.0
+	if move_left or Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
+		move_x -= 1.0
+	if move_right or Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
+		move_x += 1.0
+
+	if move_x == 0.0 and move_y == 0.0:
+		return
+
 	if not is_topmost_window():
 		move_forward = false
 		move_backward = false
 		move_left = false
 		move_right = false
-		return
-
-	var move_x := 0.0
-	var move_y := 0.0
-
-	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP) or move_forward:
-		move_y += 1.0
-	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN) or move_backward:
-		move_y -= 1.0
-	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT) or move_left:
-		move_x -= 1.0
-	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT) or move_right:
-		move_x += 1.0
-
-	if move_x == 0.0 and move_y == 0.0:
 		return
 
 	var move_dir := Vector2(move_x, move_y).normalized()

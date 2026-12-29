@@ -121,9 +121,21 @@ inline bool sc_is_supported_body_type(const std::string& type)
 
 inline std::string sc_read_all_text(const std::string& file_path)
 {
-	std::ifstream file(file_path, std::ios::binary);
+	std::ifstream file(file_path, std::ios::binary | std::ios::ate);
 	if (!file)
 	{
+		return "";
+	}
+
+	const std::streamsize size = file.tellg();
+	file.seekg(0, std::ios::beg);
+	if (size > 0)
+	{
+		std::string text(static_cast<std::size_t>(size), '\0');
+		if (file.read(text.data(), size))
+		{
+			return text;
+		}
 		return "";
 	}
 
@@ -143,7 +155,7 @@ inline bool sc_extract_body_block(const std::string& text,
 
 	for (std::size_t i = 0; i < lines.size(); ++i)
 	{
-		const std::string line = lines[i];
+		const std::string& line = lines[i];
 
 		if (depth == 0)
 		{
@@ -158,11 +170,12 @@ inline bool sc_extract_body_block(const std::string& text,
 
 				bool opened = false;
 				int block_depth = 0;
-				std::ostringstream block;
+				std::string block;
+				block.reserve(1024);
 
 				for (std::size_t j = i; j < lines.size(); ++j)
 				{
-					const std::string current = lines[j];
+					const std::string& current = lines[j];
 
 					for (char c : current)
 					{
@@ -181,11 +194,12 @@ inline bool sc_extract_body_block(const std::string& text,
 					{
 						if (block_depth > 0)
 						{
-							block << current << "\n";
+							block.append(current);
+							block.push_back('\n');
 						}
 						else
 						{
-							out_block = block.str();
+							out_block = std::move(block);
 							return true;
 						}
 					}

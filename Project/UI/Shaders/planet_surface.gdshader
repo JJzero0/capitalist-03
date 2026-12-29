@@ -8,8 +8,8 @@ render_mode cull_disabled, depth_draw_opaque;
 // =============================================================================
 
 // --- TERRAIN & ELEVATION INPUTS ---
-uniform sampler2D bump_texture : hint_default_black, filter_linear, repeat_enable;
-uniform float sea_level : hint_range(0.0, 1.0, 0.00001) = 0.559;
+uniform sampler2D bump_texture : hint_default_black, filter_linear_mipmap, repeat_enable;
+uniform float sea_level : hint_range(0.0, 1.0, 0.00001) = 0.5604;
 
 // Oceanic Bathymetry Palette
 uniform vec4 color_ocean_deep : source_color    = vec4(0.035, 0.094, 0.200, 1.0); // Abyss Midnight Navy (#091833)
@@ -36,59 +36,43 @@ uniform float bump_normal_strength : hint_range(0.0, 5.0) = 0.5;
 
 void fragment() {
 	vec4 bump_sample = texture(bump_texture, UV);
-	float h = (bump_sample.r + bump_sample.g + bump_sample.b) / 3.0;
+	float h = dot(bump_sample.rgb, vec3(0.33333334));
 
-	// -------------------------------------------------------------------------
-	// 1. LANDSCAPE BATHYMETRY & TOPOGRAPHY
-	// -------------------------------------------------------------------------
-	vec3 landscape_color;
-	float rough;
-	float spec;
+	// Smooth shoreline transition eliminates binary 8-bit flicker near sea_level;
+	// computing land_mask first lets GPU warps skip the unused ocean/land color ramp.
+	float aa = max(fwidth(h) * 1.15, 0.0006);
+	float land_mask = smoothstep(sea_level - aa, sea_level + aa, h);
 
-	if (h < sea_level) {
-		// Ocean Water (Bathymetry)
+	vec3 ocean_color = vec3(0.0);
+	if (land_mask < 1.0) {
 		float depth_ratio = sea_level > 0.0001 ? clamp(h / sea_level, 0.0, 1.0) : 1.0;
-
 		if (depth_ratio < 0.60) {
-			float t = depth_ratio / 0.60;
-			landscape_color = mix(color_ocean_deep.rgb, color_ocean_mid.rgb, t);
+			ocean_color = mix(color_ocean_deep.rgb, color_ocean_mid.rgb, depth_ratio * 1.6666667);
 		} else {
-			float t = (depth_ratio - 0.60) / 0.40;
-			landscape_color = mix(color_ocean_mid.rgb, color_ocean_shallow.rgb, t);
+			ocean_color = mix(color_ocean_mid.rgb, color_ocean_shallow.rgb, (depth_ratio - 0.60) * 2.5);
 		}
-
-		rough = ocean_roughness;
-		spec = ocean_specular;
-	} else {
-		// Continental Land (Topography)
-		float elev_range = max(1.0 - sea_level, 0.0001);
-		float elev_ratio = clamp((h - sea_level) / elev_range, 0.0, 1.0);
-
-		if (elev_ratio < 0.0035) {
-			float t = elev_ratio / 0.0035;
-			landscape_color = mix(color_land_beach.rgb, color_land_coast.rgb, t);
-		} else if (elev_ratio < 0.06) {
-			float t = (elev_ratio - 0.0035) / (0.06 - 0.0035);
-			landscape_color = mix(color_land_coast.rgb, color_land_plains.rgb, t);
-		} else if (elev_ratio < 0.28) {
-			float t = (elev_ratio - 0.06) / (0.28 - 0.06);
-			landscape_color = mix(color_land_plains.rgb, color_land_foothills.rgb, t);
-		} else if (elev_ratio < 0.55) {
-			float t = (elev_ratio - 0.28) / (0.55 - 0.28);
-			landscape_color = mix(color_land_foothills.rgb, color_land_mountains.rgb, t);
-		} else if (elev_ratio < 0.82) {
-			float t = (elev_ratio - 0.55) / (0.82 - 0.55);
-			landscape_color = mix(color_land_mountains.rgb, color_land_alpine.rgb, t);
-		} else {
-			float t = (elev_ratio - 0.82) / (1.0 - 0.82);
-			landscape_color = mix(color_land_alpine.rgb, color_land_snow.rgb, t);
-		}
-
-		rough = land_roughness;
-		spec = land_specular;
 	}
 
-	ALBEDO = landscape_color;
-	ROUGHNESS = rough;
-	SPECULAR = spec;
+	vec3 land_color = vec3(0.0);
+	if (land_mask > 0.0) {
+		float elev_range = max(1.0 - sea_level, 0.0001);
+		float elev_ratio = clamp((h - sea_level) / elev_range, 0.0, 1.0);
+		if (elev_ratio < 0.0035) {
+			land_color = mix(color_land_beach.rgb, color_land_coast.rgb, elev_ratio * 285.7143);
+		} else if (elev_ratio < 0.06) {
+			land_color = mix(color_land_coast.rgb, color_land_plains.rgb, (elev_ratio - 0.0035) * 17.699116);
+		} else if (elev_ratio < 0.28) {
+			land_color = mix(color_land_plains.rgb, color_land_foothills.rgb, (elev_ratio - 0.06) * 4.5454545);
+		} else if (elev_ratio < 0.55) {
+			land_color = mix(color_land_foothills.rgb, color_land_mountains.rgb, (elev_ratio - 0.28) * 3.7037037);
+		} else if (elev_ratio < 0.82) {
+			land_color = mix(color_land_mountains.rgb, color_land_alpine.rgb, (elev_ratio - 0.55) * 3.7037037);
+		} else {
+			land_color = mix(color_land_alpine.rgb, color_land_snow.rgb, (elev_ratio - 0.82) * 5.5555556);
+		}
+	}
+
+	ALBEDO = mix(ocean_color, land_color, land_mask);
+	ROUGHNESS = mix(ocean_roughness, land_roughness, land_mask);
+	SPECULAR = mix(ocean_specular, land_specular, land_mask);
 }

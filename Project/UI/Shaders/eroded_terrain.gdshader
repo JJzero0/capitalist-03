@@ -27,33 +27,53 @@ float hash21(vec2 p) {
 	return fract(p.x * p.y);
 }
 
-// Smooth 2D value noise for static water micro-waves
-float vnoise2(vec2 p) {
+// Smooth 2D value noise with analytic derivatives (returns vec3(value, d/dp.x, d/dp.y))
+vec3 vnoise2_grad(vec2 p) {
 	vec2 i = floor(p);
 	vec2 f = fract(p);
 	vec2 u = f * f * (3.0 - 2.0 * f);
+	vec2 du = 6.0 * f * (1.0 - f);
 	float a = hash21(i);
 	float b = hash21(i + vec2(1.0, 0.0));
 	float c = hash21(i + vec2(0.0, 1.0));
 	float d = hash21(i + vec2(1.0, 1.0));
-	return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+	float k1 = b - a;
+	float k2 = c - a;
+	float k3 = a - b - c + d;
+	float val = a + k1 * u.x + k2 * u.y + k3 * u.x * u.y;
+	vec2 grad = du * vec2(k1 + k3 * u.y, k2 + k3 * u.x);
+	return vec3(val, grad);
 }
 
-// Rotated octave fBm for seamless, non-repeating organic water ripples (zero egg-crate spots!)
-float water_wave_height(vec2 xz, float freq_scale) {
+const mat2 WATER_ROT = mat2(vec2(0.7986, -0.6018), vec2(0.6018, 0.7986)); // 37 deg rotation
+
+// Rotated octave fBm with analytic derivatives (16 hashes/px vs 48 hashes/px finite-difference!)
+// Returns vec3(height, dh/dp.x, dh/dp.y) where p = xz * freq_scale.
+vec3 water_wave_height_grad(vec2 xz, float freq_scale) {
 	vec2 p = xz * freq_scale;
 	// Gentle prevailing wind-swell + domain-warped fBm wavelets rotated across octaves
-	float warp = vnoise2(p * 0.18 + vec2(3.1, -1.7)) * 1.4;
-	float swell = sin(p.x * 0.72 + p.y * 0.34 + warp) * 0.34;
-	mat2 rot = mat2(vec2(0.7986, -0.6018), vec2(0.6018, 0.7986)); // 37 deg rotation
+	vec3 wn = vnoise2_grad(p * 0.18 + vec2(3.1, -1.7));
+	float warp = wn.x * 1.4;
+	float phase = p.x * 0.72 + p.y * 0.34 + warp;
+	float swell = sin(phase) * 0.34;
+	vec2 grad_p = (cos(phase) * 0.34) * (vec2(0.72, 0.34) + wn.yz * 0.252);
+
 	vec2 q = p * 0.65;
-	float f = 0.0;
-	f += (vnoise2(q + vec2(1.2, 4.7)) * 2.0 - 1.0) * 0.38;
-	q = rot * q * 1.95 + vec2(7.3, -2.9);
-	f += (vnoise2(q) * 2.0 - 1.0) * 0.22;
-	q = rot * q * 2.05 + vec2(-5.1, 8.4);
-	f += (vnoise2(q) * 2.0 - 1.0) * 0.12;
-	return swell + f;
+	vec3 n1 = vnoise2_grad(q + vec2(1.2, 4.7));
+	float f = (n1.x * 2.0 - 1.0) * 0.38;
+	grad_p += n1.yz * (0.76 * 0.65);
+
+	q = WATER_ROT * q * 1.95 + vec2(7.3, -2.9);
+	vec3 n2 = vnoise2_grad(q);
+	f += (n2.x * 2.0 - 1.0) * 0.22;
+	grad_p += (n2.yz * WATER_ROT) * (0.44 * 1.95 * 0.65);
+
+	q = WATER_ROT * q * 2.05 + vec2(-5.1, 8.4);
+	vec3 n3 = vnoise2_grad(q);
+	f += (n3.x * 2.0 - 1.0) * 0.12;
+	grad_p += ((n3.yz * WATER_ROT) * WATER_ROT) * (0.24 * 2.05 * 1.95 * 0.65);
+
+	return vec3(swell + f, grad_p);
 }
 
 void vertex() {
@@ -66,7 +86,7 @@ void fragment() {
 	float roughness_out = 0.84;
 	float spec_out = 0.24;
 	bool is_ocean_out = false;
-	vec3 override_world_n = vec3(0.0, 1.0, 0.0);
+	vec3 override_view_n = vec3(0.0, 0.0, 1.0);
 	bool use_override_n = false;
 
 	if (use_erosion_shading) {
@@ -96,9 +116,8 @@ void fragment() {
 			// Scale static wind-swell & wavelets cleanly for Region (~100km) vs City (~10km)
 			float freq_scale = (river_tint_mode < 0.5) ? 0.0028 : 0.032;
 			float eps = (river_tint_mode < 0.5) ? 65.0 : 8.0;
-			float h0 = water_wave_height(v_world_pos.xz, freq_scale);
-			float hx = water_wave_height(v_world_pos.xz + vec2(eps, 0.0), freq_scale);
-			float hz = water_wave_height(v_world_pos.xz + vec2(0.0, eps), freq_scale);
+			vec3 hg = water_wave_height_grad(v_world_pos.xz, freq_scale);
+			float h0 = hg.x;
 
 			vec3 water_col = base_albedo;
 			if (is_city_river_water) {
@@ -123,16 +142,15 @@ void fragment() {
 				base_albedo = mix(base_albedo, vec3(0.80, 0.92, 0.96), shore_foam * 0.50);
 			}
 
-			// Flat horizontal water normal + silky micro-wave perturbation
+			// Flat horizontal water normal + silky micro-wave perturbation (analytic gradient, single VIEW_MATRIX transform)
 			float ripple_amp = (river_tint_mode < 0.5) ? 0.028 : 0.036;
-			float gx = (hx - h0) * ripple_amp;
-			float gz = (hz - h0) * ripple_amp;
-			override_world_n = normalize(vec3(-gx, 1.0, -gz));
+			vec2 g_xz = hg.yz * (freq_scale * eps * ripple_amp);
+			vec3 world_water_n = normalize(vec3(-g_xz.x, 1.0, -g_xz.y));
+			override_view_n = normalize((VIEW_MATRIX * vec4(world_water_n, 0.0)).xyz);
 			use_override_n = true;
 
 			// Subtle grazing-angle Fresnel sky reflection for natural liquid richness
-			vec3 vn_w = normalize((VIEW_MATRIX * vec4(override_world_n, 0.0)).xyz);
-			float fresnel = pow(1.0 - clamp(dot(vn_w, VIEW), 0.0, 1.0), 3.6);
+			float fresnel = pow(1.0 - clamp(dot(override_view_n, VIEW), 0.0, 1.0), 3.6);
 			base_albedo = mix(base_albedo, vec3(0.42, 0.68, 0.86), fresnel * 0.30);
 		} else {
 			// Fine geological rock/soil grain (world-space so it never stretches on steep slopes)
@@ -174,7 +192,7 @@ void fragment() {
 	}
 
 	if (use_override_n && is_ocean_out) {
-		NORMAL = normalize((VIEW_MATRIX * vec4(override_world_n, 0.0)).xyz);
+		NORMAL = override_view_n;
 	} else if (use_normal_map) {
 		vec3 wn = texture(normal_tex, UV).rgb * 2.0 - 1.0;
 		float wl = length(wn);

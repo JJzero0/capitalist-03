@@ -235,13 +235,17 @@ Added: 2026-12-29
   realistic long-run demographics (e.g., ~4M -> ~10-15M -> ~20M -> ~50-120M over thousands
   of years) from simulation rules rather than scripted historical timelines.
 - Scope (strictly **per L2 globe triangle**, building on `GlobeNavGraph.h` + river skeletons):
-  - Rough climate / seasonality per triangle (latitude, elevation, land/water, river access).
-  - Carrying capacity & population concentration per triangle (foraging -> early farming ->
+  - [DONE in v0.0.7b] Rough climate / seasonality per triangle (latitude, elevation, land/water,
+    river access, rain shadow/monsoon barrier, generic ~100k-yr nested-wave orbital cycle +
+    lagged sea level, per-session climate noise seed, Planet Editor 100k strip, session pre-bake,
+    and Save v2 planetary format with legacy v1 flagging).
+  - [NEXT] Carrying capacity & population concentration per triangle (foraging -> early farming ->
     irrigation/storage -> density growth, capped by worst-year shocks/famine & disease).
-  - Migration & diffusion across the 12-neighbor nav graph (coastlines, rivers, fertile valleys,
-    mountain/ocean barriers).
-  - Early conflict / friction / war hotspots where populations press against carrying capacity
-    or fertile borders.
-  - Designed to work on **Earth first** and generalize later to custom planets.
+  - [NEXT] Migration & diffusion across the 12-neighbor nav graph (coastlines, rivers, fertile
+    valleys, mountain/ocean barriers).
+  - [NEXT] Early conflict / friction / war hotspots where populations press against carrying
+    capacity or fertile borders.
+  - [DONE in v0.0.7b for climate] Pure heightmap + `.sc` driven so Earth, A2, and custom planets
+    all work with zero hardcoded planet tables.
 - Pace: build slowly, one small piece at a time (e.g. carrying capacity -> step/tick ->
   overlay visualization on the Globe -> migration -> conflict/tech drift).

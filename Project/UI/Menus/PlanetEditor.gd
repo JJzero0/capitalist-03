@@ -8,6 +8,10 @@ extends Control
 ## - Commitment of sea level and saving/loading named Planet Configs (e.g. "Earth 10k BCE")
 
 const GLOBE_3D_VIEW_SCENE := preload("res://UI/Components/Maps_scenes/Globe_scenes/Globe_3D_view.tscn")
+const SESSION_CONFIG := preload("res://src/ui/SessionConfig.gd")
+const MONTH_ABBR := ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+const MONTH_LEN := [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+const DICE_ICON_SVG := '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24"><rect x="2.5" y="2.5" width="19" height="19" rx="4" fill="#e8eef6" stroke="#223042" stroke-width="2"/><circle cx="8" cy="8" r="1.9" fill="#182230"/><circle cx="16" cy="8" r="1.9" fill="#182230"/><circle cx="12" cy="12" r="1.9" fill="#182230"/><circle cx="8" cy="16" r="1.9" fill="#182230"/><circle cx="16" cy="16" r="1.9" fill="#182230"/></svg>'
 
 # Node references
 @onready var folder_line_edit: LineEdit = %FolderLineEdit
@@ -42,6 +46,27 @@ const GLOBE_3D_VIEW_SCENE := preload("res://UI/Components/Maps_scenes/Globe_scen
 @onready var sub_viewport: SubViewport = %GlobeSubViewport
 @onready var status_toast_label: Label = %StatusToastLabel
 
+# Globe HUD controls (parity with in-game GlobeWindow + 100k-year orbital cycle)
+@onready var climate_off_btn: Button = %ClimateOffButton
+@onready var climate_temp_btn: Button = %ClimateTempButton
+@onready var climate_moisture_btn: Button = %ClimateMoistureButton
+@onready var climate_biome_btn: Button = %ClimateBiomeButton
+@onready var climate_swing_btn: Button = %ClimateSwingButton
+@onready var toggle_rivers_btn: Button = %ToggleRiversButton
+@onready var season_day_slider: HSlider = %SeasonDaySlider
+@onready var season_label: Label = %SeasonLabel
+@onready var cycle_strip: Control = %CycleStrip
+@onready var cycle_kyr_slider: HSlider = %CycleKyrSlider
+@onready var jump_golden_btn: Button = %JumpGoldenButton
+@onready var jump_datum_btn: Button = %JumpDatumButton
+@onready var editor_climate_seed_input: LineEdit = %EditorClimateSeedInput
+@onready var editor_random_seed_btn: Button = %EditorRandomSeedButton
+@onready var cycle_readout_label: Label = %CycleReadoutLabel
+@onready var selected_region_label: Label = %SelectedRegionLabel
+@onready var climate_legend_label: Label = %ClimateLegendLabel
+@onready var route_summary_label: Label = %RouteSummaryLabel
+@onready var selected_climate_label: Label = %SelectedClimateLabel
+
 # State
 var planet_3d_node: Node = null
 var camera_node: Camera3D = null
@@ -49,11 +74,29 @@ var current_folder: String = "C:/Users/User/Desktop/CAPITALIST/Earth/"
 var current_sc_path: String = ""
 var current_bump_path: String = ""
 var current_body_name: String = "Earth"
-var current_sea_level: float = 0.559
-var sc_default_sea_level: float = 0.559
+var current_sea_level: float = 0.5604
+var sc_default_sea_level: float = 0.5604
 var is_sea_level_committed: bool = false
 var planet_radius_km: float = 6378.14
 var is_grid_on: bool = false
+var is_rivers_on: bool = false
+var climate_mode: int = 0
+var orbital_phase: float = 0.0
+var is_tidally_locked: bool = false
+var has_climate_cycle: bool = true
+var master_period_kyr: float = 100.0
+var window_start_kyr: float = 80.0
+var window_end_kyr: float = 95.0
+var baseline_kyr: float = 94.025
+var current_cycle_kyr: float = 94.025
+var era_sea_level_m: float = 0.0
+var era_effective_sea_level: float = 0.5604
+var era_temp_offset_c: float = 0.0
+var era_obliquity_delta_deg: float = 0.0
+var era_precession_index: float = 0.0
+var era_name: String = "Interglacial Plateau"
+var selected_triangle_id: int = -1
+var _updating_climate_ui: bool = false
 
 # Dialogs
 var file_dialog: FileDialog
@@ -65,12 +108,26 @@ var load_item_list: ItemList
 
 func _ready() -> void:
 	_setup_dialogs()
+	_apply_dice_icon()
 	_connect_ui_signals()
 	_find_planet_and_camera()
 	
 	# Initial populate
 	_update_grid_ui()
+	_sync_climate_mode_buttons()
+	_update_climate_legend()
 	call_deferred("_initial_load")
+
+
+func _apply_dice_icon() -> void:
+	if editor_random_seed_btn == null:
+		return
+	var img := Image.new()
+	if img.load_svg_from_string(DICE_ICON_SVG, 1.0) == OK:
+		editor_random_seed_btn.icon = ImageTexture.create_from_image(img)
+		editor_random_seed_btn.text = ""
+	else:
+		editor_random_seed_btn.text = "🎲"
 
 
 func _setup_dialogs() -> void:
@@ -142,6 +199,7 @@ func _connect_ui_signals() -> void:
 	toggle_grid_btn.pressed.connect(_on_toggle_grid_pressed)
 
 	sea_slider.value_changed.connect(_on_slider_value_changed)
+	sea_slider.drag_ended.connect(_on_sea_slider_drag_ended)
 	value_display_btn.pressed.connect(_on_value_display_clicked)
 	value_line_edit.text_submitted.connect(_on_value_line_edit_submitted)
 	value_line_edit.focus_exited.connect(_on_value_line_edit_focus_exited)
@@ -154,19 +212,53 @@ func _connect_ui_signals() -> void:
 	load_config_btn.pressed.connect(_on_load_config_btn_pressed)
 	back_to_menu_btn.pressed.connect(_on_back_to_menu_pressed)
 
+	# Globe climate, rivers, season & 100k-year orbital cycle signals
+	var mode_buttons := [
+		[climate_off_btn, 0],
+		[climate_temp_btn, 1],
+		[climate_moisture_btn, 2],
+		[climate_biome_btn, 3],
+		[climate_swing_btn, 4],
+	]
+	for entry in mode_buttons:
+		var btn: Button = entry[0]
+		var mode_val: int = entry[1]
+		if btn != null:
+			btn.pressed.connect(_on_climate_mode_selected.bind(mode_val))
+	if toggle_rivers_btn != null:
+		toggle_rivers_btn.pressed.connect(_on_toggle_rivers_pressed)
+	if season_day_slider != null:
+		season_day_slider.value_changed.connect(_on_season_day_changed)
+	if cycle_kyr_slider != null:
+		cycle_kyr_slider.value_changed.connect(_on_cycle_kyr_changed)
+	if cycle_strip != null:
+		cycle_strip.kyr_changed.connect(_on_cycle_strip_scrubbed)
+	if jump_golden_btn != null:
+		jump_golden_btn.pressed.connect(_on_jump_golden_pressed)
+	if jump_datum_btn != null:
+		jump_datum_btn.pressed.connect(_on_jump_datum_pressed)
+	if editor_climate_seed_input != null:
+		editor_climate_seed_input.text_submitted.connect(func(_t: String): _apply_editor_climate_seed())
+		editor_climate_seed_input.focus_exited.connect(_apply_editor_climate_seed)
+	if editor_random_seed_btn != null:
+		editor_random_seed_btn.pressed.connect(_on_roll_editor_seed_pressed)
+
 
 func _find_planet_and_camera() -> void:
 	planet_3d_node = find_child("Planet", true, false)
 	camera_node = find_child("Camera3D", true, false) as Camera3D
 
-	# Turn off triangle selection, activation, and active region overlays in the editor
+	# Enable triangle inspection & route preview in Planet Editor, while disabling campaign region activation
 	if camera_node != null:
 		if "enable_triangle_selection" in camera_node:
-			camera_node.enable_triangle_selection = false
+			camera_node.enable_triangle_selection = true
 		if "enable_region_activation" in camera_node:
 			camera_node.enable_region_activation = false
 		if "show_active_regions" in camera_node:
 			camera_node.show_active_regions = false
+		if camera_node.has_signal("triangle_selected"):
+			if not camera_node.is_connected("triangle_selected", on_triangle_selected):
+				camera_node.connect("triangle_selected", on_triangle_selected)
 		if camera_node.has_method("clear_selection"):
 			camera_node.call("clear_selection")
 		if camera_node.has_method("clear_active_regions_highlights"):
@@ -343,6 +435,11 @@ func _load_planet_into_globe(folder: String, body: String) -> void:
 			current_sea_level = float(planet_3d_node.call("get_sea_level"))
 
 		is_sea_level_committed = false
+		era_effective_sea_level = current_sea_level
+		selected_triangle_id = -1
+
+		# Clear cached river meshes for previous planet
+		_clear_river_meshes()
 
 		# Ensure grid visibility matches setting (hidden by default)
 		_apply_grid_visibility()
@@ -351,7 +448,7 @@ func _load_planet_into_globe(folder: String, body: String) -> void:
 			if camera_node.has_method("reset_camera"):
 				camera_node.call("reset_camera")
 			if "enable_triangle_selection" in camera_node:
-				camera_node.enable_triangle_selection = false
+				camera_node.enable_triangle_selection = true
 			if "enable_region_activation" in camera_node:
 				camera_node.enable_region_activation = false
 			if "show_active_regions" in camera_node:
@@ -362,6 +459,11 @@ func _load_planet_into_globe(folder: String, body: String) -> void:
 				camera_node.call("clear_active_regions_highlights")
 
 		sea_slider.set_value_no_signal(current_sea_level)
+		_sync_climate_and_cycle_from_backend(true)
+		if is_rivers_on:
+			_apply_rivers_visibility()
+		if climate_mode != 0:
+			_apply_climate_overlay()
 		_update_metrics_ui()
 		_update_commit_ui()
 		_show_status("Planet '%s' generated successfully!" % body, Color(0.4, 0.9, 0.5))
@@ -378,8 +480,12 @@ func _update_metrics_ui() -> void:
 		tri_count = int(planet_3d_node.call("get_triangle_count"))
 	triangles_label.text = "L2 Triangles: %s" % _format_number(tri_count)
 
-	var ocean_pct := _estimate_ocean_pct(current_sea_level)
-	balance_label.text = "Surface Balance: %.1f%% Ocean | %.1f%% Land" % [ocean_pct, 100.0 - ocean_pct]
+	var display_sea := era_effective_sea_level if absf(era_sea_level_m) >= 0.2 else current_sea_level
+	var ocean_pct := _estimate_ocean_pct(display_sea)
+	if absf(era_sea_level_m) >= 0.2:
+		balance_label.text = "Surface Balance: %.1f%% Ocean | %.1f%% Land (%+.0fm)" % [ocean_pct, 100.0 - ocean_pct, era_sea_level_m]
+	else:
+		balance_label.text = "Surface Balance: %.1f%% Ocean | %.1f%% Land" % [ocean_pct, 100.0 - ocean_pct]
 
 	value_display_btn.text = "[ %.5f ]" % current_sea_level
 
@@ -431,10 +537,18 @@ func _on_slider_value_changed(val: float) -> void:
 	if is_sea_level_committed:
 		return
 	current_sea_level = val
+	era_effective_sea_level = val
+	era_sea_level_m = 0.0
 	if planet_3d_node != null and planet_3d_node.has_method("set_sea_level"):
 		planet_3d_node.call("set_sea_level", val)
 	_update_metrics_ui()
 	_update_commit_ui()
+
+
+func _on_sea_slider_drag_ended(_value_changed: bool) -> void:
+	if is_sea_level_committed:
+		return
+	_refresh_planet_layers_after_datum_change()
 
 
 func _step_sea_level(delta_val: float) -> void:
@@ -442,12 +556,14 @@ func _step_sea_level(delta_val: float) -> void:
 		return
 	var new_val = clampf(current_sea_level + delta_val, 0.0, 1.0)
 	sea_slider.value = new_val
+	_refresh_planet_layers_after_datum_change()
 
 
 func _on_sc_default_pressed() -> void:
 	if is_sea_level_committed:
 		return
 	sea_slider.value = sc_default_sea_level
+	_refresh_planet_layers_after_datum_change()
 
 
 func _on_value_display_clicked() -> void:
@@ -467,6 +583,7 @@ func _on_value_line_edit_submitted(new_text: String) -> void:
 	if clean.is_valid_float():
 		var val := clampf(float(clean), 0.0, 1.0)
 		sea_slider.value = val
+		_refresh_planet_layers_after_datum_change()
 
 
 func _on_value_line_edit_focus_exited() -> void:
@@ -486,9 +603,470 @@ func _on_commit_sea_level_pressed() -> void:
 		is_sea_level_committed = true
 		if planet_3d_node != null and planet_3d_node.has_method("commit_sea_level"):
 			planet_3d_node.call("commit_sea_level", current_sea_level)
+		_refresh_planet_layers_after_datum_change()
 		_show_status("Sea level datum COMMITTED at %.5f!" % current_sea_level, Color(0.4, 0.9, 0.5))
 
 	_update_commit_ui()
+
+
+func _refresh_planet_layers_after_datum_change() -> void:
+	_clear_river_meshes()
+	_sync_climate_and_cycle_from_backend(false)
+	if is_rivers_on:
+		_apply_rivers_visibility()
+	if climate_mode != 0:
+		_apply_climate_overlay()
+	else:
+		_apply_cycle_sea_preview()
+	if selected_triangle_id >= 0:
+		on_triangle_selected(selected_triangle_id)
+
+
+# =============================================================================
+# GLOBE FEATURES: CLIMATE OVERLAYS, RIVERS, SEASONS, 100K CYCLE & INSPECTION
+# =============================================================================
+
+func _sync_climate_and_cycle_from_backend(reset_to_datum: bool = false) -> void:
+	if planet_3d_node == null:
+		return
+	if planet_3d_node.has_method("get_climate_summary"):
+		var raw = planet_3d_node.call("get_climate_summary")
+		if raw is Dictionary and not raw.is_empty():
+			is_tidally_locked = bool(raw.get("is_tidally_locked", false))
+			has_climate_cycle = bool(raw.get("has_climate_cycle", true))
+			master_period_kyr = maxf(10.0, float(raw.get("master_period_kyr", 100.0)))
+			window_start_kyr = float(raw.get("window_start_kyr", master_period_kyr * 0.80))
+			window_end_kyr = float(raw.get("window_end_kyr", window_start_kyr + 15.0))
+			baseline_kyr = float(raw.get("baseline_kyr", window_start_kyr + 14.025))
+			if reset_to_datum:
+				current_cycle_kyr = baseline_kyr
+			else:
+				current_cycle_kyr = clampf(current_cycle_kyr, 0.0, master_period_kyr)
+			if editor_climate_seed_input != null and raw.has("climate_seed"):
+				var s_txt := str(raw.get("climate_seed", "0"))
+				if not editor_climate_seed_input.has_focus():
+					editor_climate_seed_input.text = s_txt
+
+	if planet_3d_node.has_method("get_climate_cycle_curve") and cycle_strip != null:
+		var curve = planet_3d_node.call("get_climate_cycle_curve", 320)
+		if curve is Dictionary and not curve.is_empty():
+			cycle_strip.set_curve_data(curve)
+
+	_updating_climate_ui = true
+	if cycle_kyr_slider != null:
+		cycle_kyr_slider.min_value = 0.0
+		cycle_kyr_slider.max_value = master_period_kyr
+		cycle_kyr_slider.value = clampf(current_cycle_kyr, 0.0, master_period_kyr)
+	if cycle_strip != null:
+		cycle_strip.set_current_kyr(current_cycle_kyr)
+	_updating_climate_ui = false
+
+	_sync_cycle_era_info()
+	_sync_season_and_cycle_ui()
+	_update_climate_legend()
+
+
+func _sync_cycle_era_info() -> void:
+	if planet_3d_node != null and planet_3d_node.has_method("get_era_info_at_kyr"):
+		var raw = planet_3d_node.call("get_era_info_at_kyr", current_cycle_kyr)
+		if raw is Dictionary and not raw.is_empty():
+			era_sea_level_m = float(raw.get("sea_level_m", 0.0))
+			era_effective_sea_level = float(raw.get("effective_sea_level", current_sea_level))
+			era_temp_offset_c = float(raw.get("temp_offset_c", 0.0))
+			era_obliquity_delta_deg = float(raw.get("obliquity_delta_deg", 0.0))
+			era_precession_index = float(raw.get("precession_monsoon_index", 0.0))
+			era_name = str(raw.get("era_name", "Interglacial Plateau"))
+			has_climate_cycle = bool(raw.get("has_climate_cycle", true))
+			return
+	era_effective_sea_level = current_sea_level
+	era_sea_level_m = 0.0
+
+
+func _apply_cycle_sea_preview() -> void:
+	if planet_3d_node != null and planet_3d_node.has_method("set_era_sea_level_preview_at_kyr"):
+		era_effective_sea_level = float(planet_3d_node.call("set_era_sea_level_preview_at_kyr", current_cycle_kyr))
+	_update_metrics_ui()
+
+
+func _apply_climate_overlay() -> void:
+	if planet_3d_node == null:
+		return
+	if planet_3d_node.has_method("update_climate_overlay_at_kyr"):
+		planet_3d_node.call("update_climate_overlay_at_kyr", climate_mode, orbital_phase, current_cycle_kyr)
+	elif planet_3d_node.has_method("update_climate_overlay"):
+		var he_est := (current_cycle_kyr - window_start_kyr) * 1000.0 - 2000.0
+		planet_3d_node.call("update_climate_overlay", climate_mode, orbital_phase, he_est)
+	elif climate_legend_label != null and climate_mode != 0:
+		climate_legend_label.text = "Climate overlay needs C++ Rebuild Project in Godot 4.7"
+
+
+func _on_climate_mode_selected(mode_val: int) -> void:
+	climate_mode = mode_val
+	_sync_climate_mode_buttons()
+	_apply_climate_overlay()
+	_update_climate_legend()
+	if selected_triangle_id >= 0:
+		on_triangle_selected(selected_triangle_id)
+
+
+func _sync_climate_mode_buttons() -> void:
+	if climate_off_btn != null: climate_off_btn.button_pressed = (climate_mode == 0)
+	if climate_temp_btn != null: climate_temp_btn.button_pressed = (climate_mode == 1)
+	if climate_moisture_btn != null: climate_moisture_btn.button_pressed = (climate_mode == 2)
+	if climate_biome_btn != null: climate_biome_btn.button_pressed = (climate_mode == 3)
+	if climate_swing_btn != null: climate_swing_btn.button_pressed = (climate_mode == 4)
+
+
+func _on_season_day_changed(value: float) -> void:
+	if _updating_climate_ui:
+		return
+	orbital_phase = clampf((value - 1.0) / 365.0, 0.0, 0.9999)
+	_sync_season_and_cycle_ui(false, false)
+	if climate_mode >= 1 and climate_mode <= 3:
+		_apply_climate_overlay()
+	if selected_triangle_id >= 0:
+		on_triangle_selected(selected_triangle_id)
+
+
+func _on_cycle_kyr_changed(value: float) -> void:
+	if _updating_climate_ui:
+		return
+	current_cycle_kyr = clampf(value, 0.0, master_period_kyr)
+	if cycle_strip != null:
+		cycle_strip.set_current_kyr(current_cycle_kyr)
+	_on_cycle_position_updated()
+
+
+func _on_cycle_strip_scrubbed(kyr: float) -> void:
+	current_cycle_kyr = clampf(kyr, 0.0, master_period_kyr)
+	_updating_climate_ui = true
+	if cycle_kyr_slider != null:
+		cycle_kyr_slider.value = current_cycle_kyr
+	_updating_climate_ui = false
+	_on_cycle_position_updated()
+
+
+func _on_cycle_position_updated() -> void:
+	_sync_cycle_era_info()
+	_sync_season_and_cycle_ui(false, false)
+	_apply_cycle_sea_preview()
+	if climate_mode != 0:
+		_apply_climate_overlay()
+	if selected_triangle_id >= 0:
+		on_triangle_selected(selected_triangle_id)
+
+
+func _on_jump_golden_pressed() -> void:
+	# Jump to ~3500 HE (mid-early Climatic Optimum inside the 15k Golden Window)
+	current_cycle_kyr = clampf(window_start_kyr + 5.5, 0.0, master_period_kyr)
+	_updating_climate_ui = true
+	if cycle_kyr_slider != null:
+		cycle_kyr_slider.value = current_cycle_kyr
+	if cycle_strip != null:
+		cycle_strip.set_current_kyr(current_cycle_kyr)
+	_updating_climate_ui = false
+	_on_cycle_position_updated()
+
+
+func _on_jump_datum_pressed() -> void:
+	current_cycle_kyr = clampf(baseline_kyr, 0.0, master_period_kyr)
+	_updating_climate_ui = true
+	if cycle_kyr_slider != null:
+		cycle_kyr_slider.value = current_cycle_kyr
+	if cycle_strip != null:
+		cycle_strip.set_current_kyr(current_cycle_kyr)
+	_updating_climate_ui = false
+	_on_cycle_position_updated()
+
+
+func _on_roll_editor_seed_pressed() -> void:
+	var new_seed := SESSION_CONFIG.generate_random_climate_seed()
+	if editor_climate_seed_input != null:
+		editor_climate_seed_input.text = str(new_seed)
+	_apply_editor_climate_seed()
+
+
+func _apply_editor_climate_seed() -> void:
+	if planet_3d_node == null or editor_climate_seed_input == null:
+		return
+	var raw_seed := editor_climate_seed_input.text.strip_edges()
+	if planet_3d_node.has_method("set_climate_seed"):
+		planet_3d_node.call("set_climate_seed", raw_seed)
+		_sync_climate_and_cycle_from_backend(false)
+		_apply_cycle_sea_preview()
+		if climate_mode != 0:
+			_apply_climate_overlay()
+		if selected_triangle_id >= 0:
+			on_triangle_selected(selected_triangle_id)
+		_show_status("Previewing climate noise seed: %s" % (raw_seed if not raw_seed.is_empty() else "0 (default)"), Color(0.55, 0.88, 1.0))
+
+
+func _format_day_and_season(phase: float) -> String:
+	var p := phase - floorf(phase)
+	if is_tidally_locked:
+		var pct := int(round(p * 100.0))
+		if p < 0.25: return "Orbit %d%%  ·  Eastward Libration" % pct
+		if p < 0.50: return "Orbit %d%%  ·  Thermal Max" % pct
+		if p < 0.75: return "Orbit %d%%  ·  Westward Libration" % pct
+		return "Orbit %d%%  ·  Thermal Min" % pct
+
+	var doy := int(clampf(floorf(p * 365.0), 0.0, 364.0))
+	var rem := doy
+	var month_idx := 0
+	for i in range(12):
+		if rem < MONTH_LEN[i]:
+			month_idx = i
+			break
+		rem -= MONTH_LEN[i]
+	var date_str := "%s %02d" % [MONTH_ABBR[month_idx], rem + 1]
+	var season_str := ""
+	if doy >= 65 and doy < 125:
+		season_str = "N. Spring / S. Autumn"
+	elif doy >= 125 and doy < 235:
+		season_str = "N. Summer / S. Winter"
+	elif doy >= 235 and doy < 295:
+		season_str = "N. Autumn / S. Spring"
+	else:
+		season_str = "N. Winter / S. Summer"
+	return "%s  ·  %s" % [date_str, season_str]
+
+
+func _sync_season_and_cycle_ui(update_season_slider: bool = true, update_cycle_slider: bool = true) -> void:
+	_updating_climate_ui = true
+	if update_season_slider and season_day_slider != null:
+		var p := orbital_phase - floorf(orbital_phase)
+		season_day_slider.value = clampf(floorf(p * 365.0) + 1.0, 1.0, 365.0)
+	if update_cycle_slider and cycle_kyr_slider != null:
+		cycle_kyr_slider.value = clampf(current_cycle_kyr, 0.0, master_period_kyr)
+	if season_label != null:
+		season_label.text = _format_day_and_season(orbital_phase)
+	if cycle_readout_label != null:
+		var in_golden := (current_cycle_kyr >= window_start_kyr and current_cycle_kyr <= window_end_kyr)
+		var he_tag := ""
+		if in_golden:
+			var he_int := int(round((current_cycle_kyr - window_start_kyr) * 1000.0 - 2000.0))
+			he_tag = " [GOLDEN: %d HE]" % he_int
+		cycle_readout_label.text = "Cycle %.1fk / %.1fk yr%s  ·  %s  ·  Sea %+.0fm  ·  %+.1f°C  ·  Tilt Δ %+.2f°" % [
+			current_cycle_kyr, master_period_kyr, he_tag, era_name, era_sea_level_m, era_temp_offset_c, era_obliquity_delta_deg
+		]
+		cycle_readout_label.add_theme_color_override(
+			"font_color",
+			Color(0.45, 0.96, 0.64, 1.0) if in_golden else Color(0.68, 0.94, 1.0, 1.0)
+		)
+	_updating_climate_ui = false
+
+
+func _update_climate_legend() -> void:
+	if climate_legend_label == null:
+		return
+	match climate_mode:
+		1:
+			climate_legend_label.text = "Temp: Purple -35° | Blue -10° | Cyan 0° | Green 12° | Yellow 24° | Red 40°C"
+		2:
+			climate_legend_label.text = "Moisture: Brown Arid | Gold Semi-Arid | Green Wet | Blue Lush | White Snow"
+		3:
+			climate_legend_label.text = "Biomes + Snow: Ice | Tundra | Boreal | Forest | Steppe | Desert | Savanna | Rainforest"
+		4:
+			climate_legend_label.text = "Annual Swing: Blue <10° (Maritime) | Green 15° | Yellow 25° | Red 45°+ (Continental)"
+		_:
+			climate_legend_label.text = ""
+
+
+func _on_toggle_rivers_pressed() -> void:
+	is_rivers_on = not is_rivers_on
+	_apply_rivers_visibility()
+
+
+func _clear_river_meshes() -> void:
+	if planet_3d_node == null:
+		return
+	for n in ["GlobalRiversTier1", "GlobalRiversTier2", "GlobalRiversTier3"]:
+		var existing := planet_3d_node.get_node_or_null(NodePath(n)) as MeshInstance3D
+		if existing != null:
+			existing.mesh = null
+			existing.visible = false
+
+
+func _apply_rivers_visibility() -> void:
+	if toggle_rivers_btn != null:
+		toggle_rivers_btn.text = "Rivers: " + ("ON" if is_rivers_on else "OFF")
+		toggle_rivers_btn.modulate = Color(0.45, 0.88, 1.0) if is_rivers_on else Color(0.85, 0.85, 0.85)
+	if planet_3d_node == null:
+		return
+	var node_names := ["GlobalRiversTier1", "GlobalRiversTier2", "GlobalRiversTier3"]
+	if not is_rivers_on:
+		for n in node_names:
+			var existing := planet_3d_node.get_node_or_null(NodePath(n))
+			if existing is MeshInstance3D:
+				(existing as MeshInstance3D).visible = false
+		return
+
+	if not planet_3d_node.has_method("get_global_river_lines"):
+		if toggle_rivers_btn != null:
+			toggle_rivers_btn.text = "Rivers: Rebuild C++"
+		return
+
+	var existing_t2 := planet_3d_node.get_node_or_null(NodePath("GlobalRiversTier2")) as MeshInstance3D
+	if existing_t2 != null and existing_t2.mesh != null:
+		for n in node_names:
+			var e := planet_3d_node.get_node_or_null(NodePath(n))
+			if e is MeshInstance3D:
+				(e as MeshInstance3D).visible = true
+		return
+
+	var raw = planet_3d_node.call("get_global_river_lines", 4)
+	if not (raw is Dictionary) or raw.is_empty():
+		return
+	var r_km := maxf(1.0, float(raw.get("radius_km", planet_radius_km)))
+	var defs := [
+		{"name": "GlobalRiversTier1", "key": "tier1", "lift": 16.0, "color": Color(0.28, 0.72, 0.96, 0.45), "prio": 14},
+		{"name": "GlobalRiversTier2", "key": "tier2", "lift": 20.0, "color": Color(0.20, 0.78, 1.00, 0.78), "prio": 15},
+		{"name": "GlobalRiversTier3", "key": "tier3", "lift": 24.0, "color": Color(0.35, 0.92, 1.00, 0.96), "prio": 16},
+	]
+	for d in defs:
+		var dirs: PackedVector3Array = raw.get(d["key"], PackedVector3Array())
+		if dirs.size() < 2:
+			continue
+		var verts := PackedVector3Array()
+		verts.resize(dirs.size())
+		var rad := r_km + float(d["lift"])
+		for i in range(dirs.size()):
+			verts[i] = dirs[i].normalized() * rad
+		var arrays: Array = []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = verts
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_LINES, arrays)
+		var mi := planet_3d_node.get_node_or_null(NodePath(d["name"])) as MeshInstance3D
+		if mi == null:
+			mi = MeshInstance3D.new()
+			mi.name = d["name"]
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var mat := StandardMaterial3D.new()
+			mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			mat.albedo_color = d["color"]
+			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+			mat.render_priority = int(d["prio"])
+			mi.material_override = mat
+			planet_3d_node.add_child(mi)
+		mi.mesh = mesh
+		mi.visible = true
+
+
+func _format_triangle_nav_suffix(triangle_id: int) -> String:
+	if planet_3d_node == null or not planet_3d_node.has_method("get_triangle_nav_info"):
+		return ""
+	var raw = planet_3d_node.call("get_triangle_nav_info", triangle_id)
+	if not (raw is Dictionary) or raw.is_empty():
+		return ""
+	var land_pct := int(round(float(raw.get("land_pct", 0.0))))
+	var t_idx := int(raw.get("terrain_index", 0))
+	var mult := float(raw.get("land_cost_mult", 1.0))
+	var depths := [int(raw.get("depth_ab", 0)), int(raw.get("depth_bc", 0)), int(raw.get("depth_ca", 0))]
+	var min_d := 4
+	for d in depths:
+		if d > 0 and d < min_d:
+			min_d = d
+	var depth_str := ""
+	if min_d == 1:
+		depth_str = " · Sea: Shallow"
+	elif min_d == 2:
+		depth_str = " · Sea: Shelf"
+	elif min_d == 3:
+		depth_str = " · Sea: Deep"
+	return " · Land %d%% · Terrain %d (%.2fx)%s" % [land_pct, t_idx, mult, depth_str]
+
+
+func _format_triangle_climate_line(triangle_id: int) -> String:
+	if planet_3d_node == null or triangle_id < 0:
+		return ""
+	var craw = null
+	if planet_3d_node.has_method("get_triangle_climate_info_at_kyr"):
+		craw = planet_3d_node.call("get_triangle_climate_info_at_kyr", triangle_id, orbital_phase, current_cycle_kyr)
+	elif planet_3d_node.has_method("get_triangle_climate_info"):
+		var he_est := (current_cycle_kyr - window_start_kyr) * 1000.0 - 2000.0
+		craw = planet_3d_node.call("get_triangle_climate_info", triangle_id, orbital_phase, he_est)
+	if not (craw is Dictionary) or craw.is_empty():
+		return ""
+	var temp_c := float(craw.get("temp_c", 0.0))
+	var t_min := float(craw.get("min_temp_c", 0.0))
+	var t_max := float(craw.get("max_temp_c", 0.0))
+	var moist := float(craw.get("moisture", 0.0))
+	var b_name := str(craw.get("biome_name", ""))
+	var elev_km := float(craw.get("elev_km", 0.0))
+	var coast_km := int(round(float(craw.get("ocean_dist_km", 0.0))))
+	var swing_c := float(craw.get("temp_swing_c", 0.0))
+	var lat := float(craw.get("lat_deg", 0.0))
+	var lon := float(craw.get("lon_deg", 0.0))
+	var snow := float(craw.get("snow_chance", 0.0))
+	var snow_tag := " · Snow" if snow >= 0.45 else ""
+	return "#%d (%.1f°, %.1f°) · %s · %.1f°C (%.0f..%.0f, Δ%.0f°) · M %.2f%s · %.1fkm elev · %dkm sea" % [
+		triangle_id, lat, lon, b_name, temp_c, t_min, t_max, swing_c, moist, snow_tag, elev_km, coast_km
+	]
+
+
+func on_triangle_selected(triangle_id: int) -> void:
+	selected_triangle_id = triangle_id
+	if selected_region_label != null:
+		if triangle_id >= 0:
+			var nav_suffix := _format_triangle_nav_suffix(triangle_id)
+			selected_region_label.text = "L2 Triangle #%d%s" % [triangle_id, nav_suffix]
+			selected_region_label.tooltip_text = selected_region_label.text
+		else:
+			selected_region_label.text = "Click globe to inspect L2 triangle climate & terrain"
+	if selected_climate_label != null:
+		var line := _format_triangle_climate_line(triangle_id)
+		selected_climate_label.text = line
+		selected_climate_label.tooltip_text = line
+
+
+func on_routes_updated(selected_ids: Array, active_id: int, route_data: Dictionary) -> void:
+	if selected_ids.is_empty():
+		selected_triangle_id = -1
+		if selected_region_label != null:
+			selected_region_label.text = "Click globe to inspect L2 triangle climate & terrain"
+		if selected_climate_label != null:
+			selected_climate_label.text = ""
+	elif active_id >= 0:
+		selected_triangle_id = active_id
+		if selected_climate_label != null:
+			var line := _format_triangle_climate_line(active_id)
+			selected_climate_label.text = line
+			selected_climate_label.tooltip_text = line
+
+	if route_summary_label == null:
+		return
+	if selected_ids.size() < 2:
+		route_summary_label.visible = false
+		route_summary_label.text = ""
+		return
+
+	var air_info: Dictionary = route_data.get("air", {})
+	var air_km := float(air_info.get("total_km", 0.0))
+	var parts := PackedStringArray()
+	parts.append("Air (Yellow): %s km" % _format_number(int(round(air_km))))
+
+	var water_info: Dictionary = route_data.get("water", {})
+	if bool(water_info.get("valid", false)):
+		var w_total := maxf(1.0, float(water_info.get("total_km", 0.0)))
+		var w_pct := int(round(100.0 * float(water_info.get("water_km", 0.0)) / w_total))
+		var w_depth := str(water_info.get("min_depth_name", "N/A"))
+		parts.append("Water (Cyan): %s km (%d%% sea, %s)" % [_format_number(int(round(w_total))), w_pct, w_depth])
+	else:
+		parts.append("Water (Cyan): N/A")
+
+	var land_info: Dictionary = route_data.get("land", {})
+	if bool(land_info.get("valid", false)):
+		var l_total := maxf(1.0, float(land_info.get("total_km", 0.0)))
+		var l_pct := int(round(100.0 * float(land_info.get("land_km", 0.0)) / l_total))
+		parts.append("Land (Orange): %s km (%d%% land)" % [_format_number(int(round(l_total))), l_pct])
+	else:
+		parts.append("Land (Orange): N/A")
+
+	route_summary_label.text = "  |  ".join(parts)
+	route_summary_label.tooltip_text = route_summary_label.text
+	route_summary_label.visible = true
 
 
 func _on_save_config_btn_pressed() -> void:
@@ -577,6 +1155,7 @@ func _on_load_config_confirmed() -> void:
 		if planet_3d_node != null and planet_3d_node.has_method("commit_sea_level"):
 			planet_3d_node.call("commit_sea_level", sea_lvl)
 
+		_refresh_planet_layers_after_datum_change()
 		_update_metrics_ui()
 		_update_commit_ui()
 		_show_status("Loaded planet config: '%s'" % str(cfg.get("name", "")), Color(0.4, 0.9, 0.5))

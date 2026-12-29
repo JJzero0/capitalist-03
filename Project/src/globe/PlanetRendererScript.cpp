@@ -21,6 +21,8 @@
 #include <Godot/variant/dictionary.hpp>
 #include <Godot/variant/node_path.hpp>
 #include <Godot/variant/packed_byte_array.hpp>
+#include <Godot/variant/packed_color_array.hpp>
+#include <Godot/variant/packed_float32_array.hpp>
 #include <Godot/variant/packed_int32_array.hpp>
 #include <Godot/variant/packed_vector2_array.hpp>
 #include <Godot/variant/packed_vector3_array.hpp>
@@ -34,14 +36,18 @@
 #include <Godot/variant/packed_string_array.hpp>
 
 #include <JenovaSDK.h>
+#include <src/globe/GlobeClimate.h>
 #include <src/globe/GlobeNavGraph.h>
+#include <src/globe/PlanetBakeCache.h>
 #include <src/globe/PlanetRuntime.h>
 #include <src/globe/SCBodyReader.h>
+#include <src/simulation/Simulation.h>
 
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstddef>
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -56,10 +62,12 @@ using capitalist::planet::TriangleRegionSample;
 constexpr double kPi = 3.14159265358979323846;
 constexpr double kTau = kPi * 2.0;
 constexpr double kEdgeLift = 6.0;
+constexpr double kClimateOverlayLift = 11.0;
 constexpr double kHighlightLift = 40.0;
 constexpr int kHighlightSurface = 1;
 constexpr const char* kSelectionHighlightNodeName = "SelectionHighlight";
 constexpr const char* kGridWireframeNodeName = "GridWireframe";
+constexpr const char* kClimateOverlayNodeName = "ClimateOverlay";
 
 int g_texture_width = 0;
 int g_texture_height = 0;
@@ -68,13 +76,106 @@ std::weak_ptr<const capitalist::PlanetData> g_bump_planet;
 constexpr int kOceanCdfBins = 4096;
 std::vector<double> g_ocean_cdf;
 std::weak_ptr<const capitalist::PlanetData> g_ocean_cdf_planet;
-capitalist::planet::nav::NavGraph g_nav_graph;
-std::weak_ptr<const capitalist::PlanetData> g_nav_planet;
+std::vector<uint8_t> g_climate_rgba_bytes;
+std::weak_ptr<const capitalist::PlanetData> g_climate_geom_planet;
+int g_climate_geom_tri_count = 0;
+int g_climate_tex_w = 0;
+int g_climate_tex_h = 0;
 std::vector<uint64_t> g_planet_instance_ids;
 Ref<ShaderMaterial> g_planet_shader_material;
 Ref<StandardMaterial3D> g_planet_edge_material;
-double g_current_sea_level = 0.559;
+double g_current_sea_level = 0.5604;
 bool g_grid_visible = false;
+
+inline capitalist::planet::nav::NavGraph& shared_nav_graph()
+{
+	return capitalist::planet::shared_planet_bake_cache().nav_graph;
+}
+
+inline capitalist::planet::climate::GlobeClimateField& shared_climate_field()
+{
+	return capitalist::planet::shared_planet_bake_cache().climate_field;
+}
+
+// Fast direct-memory pixel sampler for uncompressed bump images (avoids Image::get_pixel per-call overhead)
+struct FastBumpSampler
+{
+	Ref<Image> img;
+	PackedByteArray bytes;
+	const uint8_t* ptr = nullptr;
+	int w = 0;
+	int h = 0;
+	int mode = 0; // 0=fallback get_pixel, 1=L8, 2=LA8, 3=RGB8, 4=RGBA8
+
+	bool init(const Ref<Image>& src)
+	{
+		if (src.is_null() || src->is_empty()) return false;
+		img = src;
+		if (img->is_compressed())
+		{
+			Ref<Image> copy = img->duplicate();
+			if (copy.is_null() || copy->decompress() != OK) return false;
+			img = copy;
+		}
+		w = img->get_width();
+		h = img->get_height();
+		if (w <= 0 || h <= 0) return false;
+
+		bytes = img->get_data();
+		ptr = bytes.ptr();
+		const int64_t byte_len = bytes.size();
+		const Image::Format fmt = img->get_format();
+		if (fmt == Image::FORMAT_L8 && byte_len >= static_cast<int64_t>(w) * h) mode = 1;
+		else if (fmt == Image::FORMAT_LA8 && byte_len >= static_cast<int64_t>(w) * h * 2) mode = 2;
+		else if (fmt == Image::FORMAT_RGB8 && byte_len >= static_cast<int64_t>(w) * h * 3) mode = 3;
+		else if (fmt == Image::FORMAT_RGBA8 && byte_len >= static_cast<int64_t>(w) * h * 4) mode = 4;
+		else mode = 0;
+		return true;
+	}
+
+	bool is_thread_safe() const { return mode != 0; }
+
+	double sample_xy(int x, int y) const
+	{
+		const int cx = std::clamp(x, 0, w - 1);
+		const int cy = std::clamp(y, 0, h - 1);
+		const std::size_t idx = static_cast<std::size_t>(cy) * static_cast<std::size_t>(w) + static_cast<std::size_t>(cx);
+		constexpr double inv_255 = 1.0 / 255.0;
+		constexpr double inv_255_3 = 1.0 / (255.0 * 3.0);
+		switch (mode)
+		{
+			case 1: return static_cast<double>(ptr[idx]) * inv_255;
+			case 2: return static_cast<double>(ptr[idx * 2]) * inv_255;
+			case 3:
+			{
+				const std::size_t b = idx * 3;
+				return static_cast<double>(static_cast<int>(ptr[b]) + ptr[b + 1] + ptr[b + 2]) * inv_255_3;
+			}
+			case 4:
+			{
+				const std::size_t b = idx * 4;
+				return static_cast<double>(static_cast<int>(ptr[b]) + ptr[b + 1] + ptr[b + 2]) * inv_255_3;
+			}
+			default:
+			{
+				const Color c = img->get_pixel(cx, cy);
+				return std::clamp((static_cast<double>(c.r) + c.g + c.b) / 3.0, 0.0, 1.0);
+			}
+		}
+	}
+
+	double sample_uv_nearest(double u, double v) const
+	{
+		const double fu = u - std::floor(u);
+		int x = static_cast<int>(fu * static_cast<double>(w));
+		if (x >= w) x -= w;
+		if (x < 0) x += w;
+		int y = static_cast<int>(std::clamp(v, 0.0, 0.999999) * static_cast<double>(h));
+		if (y >= h) y = h - 1;
+		if (y < 0) y = 0;
+		return sample_xy(x, y);
+	}
+};
 
 Vector3 to_godot_vec3(const capitalist::planet::Vec3& v)
 {
@@ -416,6 +517,11 @@ Ref<Texture2D> load_planet_texture(const String& raw_path)
 	img.instantiate();
 	if (img->load(path) == OK)
 	{
+		// Mipmaps filter out 8-bit shelf dithering (e.g. Earth 142/143 in North Sea / English Channel)
+		if (!img->has_mipmaps() && !img->is_compressed())
+		{
+			img->generate_mipmaps();
+		}
 		return ImageTexture::create_from_image(img);
 	}
 
@@ -533,138 +639,27 @@ void build_ocean_cdf_from_image(const Ref<Image>& image,
 
 bool ensure_nav_graph_ready(double* out_ms = nullptr, bool* out_cached = nullptr)
 {
-	const double t0 = GetTime();
-	if (out_cached) *out_cached = false;
-
-	const auto planet_data = capitalist::planet::current_planet_data();
-	const capitalist::planet::PlanetConfig& config = capitalist::planet::current_planet_config();
-	const capitalist::planet::IcoSphereGrid& grid = get_grid();
-	if (!planet_data || grid.triangles.empty())
-	{
-		return false;
-	}
-
 	const double active_sea = capitalist::planet::is_sea_level_committed()
 		? capitalist::planet::committed_sea_level()
 		: g_current_sea_level;
-	const int tri_count = static_cast<int>(grid.triangles.size());
-
-	if (g_nav_planet.lock() == planet_data &&
-		g_nav_graph.is_valid_for(config.body_name, tri_count, active_sea))
+	double ms = 0.0;
+	bool cached = false;
+	std::string cache_path;
+	const bool ok = capitalist::planet::ensure_shared_nav_graph_baked(
+		active_sea, &g_bump_image, &g_bump_planet, &ms, &cached, &cache_path);
+	if (ok && g_bump_image.is_valid())
 	{
-		if (out_cached) *out_cached = true;
-		if (out_ms) *out_ms = (GetTime() - t0) * 1000.0;
-		return true;
+		g_texture_width = g_bump_image->get_width();
+		g_texture_height = g_bump_image->get_height();
 	}
-
-	// Build safe cache path under user://nav_cache/
-	std::string safe_body;
-	safe_body.reserve(config.body_name.size());
-	for (char ch : config.body_name)
+	if (ok && !cache_path.empty())
 	{
-		if ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
-			(ch >= '0' && ch <= '9') || ch == '_' || ch == '-')
-		{
-			safe_body.push_back(ch);
-		}
-		else
-		{
-			safe_body.push_back('_');
-		}
+		Output("%s globe nav graph: %s (%.1f ms)",
+			cached ? "Loaded cached" : "Baked & cached", cache_path.c_str(), ms);
 	}
-	if (safe_body.empty()) safe_body = "planet";
-
-	const int sea_q = static_cast<int>(std::lround(active_sea * 100000.0));
-	const String cache_dir_abs = ProjectSettings::get_singleton()->globalize_path("user://nav_cache");
-	DirAccess::make_dir_recursive_absolute(cache_dir_abs);
-	const String cache_file = cache_dir_abs + String("/") +
-		String::utf8(safe_body.c_str()) + String("_") +
-		String::num_int64(tri_count) + String("_") +
-		String::num_int64(sea_q) + String("_s") +
-		String::num_int64(capitalist::planet::nav::kBakeSubdiv) + String(".gnav");
-	const CharString cache_file_utf8 = cache_file.utf8();
-	const std::string cache_path(cache_file_utf8.get_data());
-
-	if (g_nav_graph.load_from_file(cache_path, grid, config.body_name, active_sea, config.radius_km))
-	{
-		g_nav_planet = planet_data;
-		if (out_cached) *out_cached = true;
-		if (out_ms) *out_ms = (GetTime() - t0) * 1000.0;
-		Output("Loaded cached globe nav graph: %s (%.1f ms)", cache_path.c_str(), out_ms ? *out_ms : 0.0);
-		return true;
-	}
-
-	// Ensure bump image is available for baking
-	if (!g_bump_image.is_valid() || g_bump_planet.lock() != planet_data)
-	{
-		const String path = String::utf8(config.bump_texture_path.c_str());
-		Ref<Image> img = load_planet_image(path);
-		if (!img.is_valid() || img->is_empty())
-		{
-			Output("GlobeNavGraph: bump image unavailable at %s", config.bump_texture_path.c_str());
-			return false;
-		}
-		g_bump_image = img;
-		g_texture_width = img->get_width();
-		g_texture_height = img->get_height();
-		g_bump_planet = planet_data;
-	}
-
-	Ref<Image> work_img = g_bump_image;
-	if (work_img->is_compressed())
-	{
-		work_img = work_img->duplicate();
-		work_img->decompress();
-	}
-
-	const int w = work_img->get_width();
-	const int h_px = work_img->get_height();
-	if (w <= 0 || h_px <= 0) return false;
-
-	const Image::Format fmt = work_img->get_format();
-	const PackedByteArray bytes = work_img->get_data();
-	const int64_t byte_len = bytes.size();
-	const uint8_t* ptr = bytes.ptr();
-	const bool fast_l8 = (fmt == Image::FORMAT_L8 && byte_len >= static_cast<int64_t>(w) * h_px);
-	const bool fast_la8 = (fmt == Image::FORMAT_LA8 && byte_len >= static_cast<int64_t>(w) * h_px * 2);
-	const bool fast_rgb8 = (fmt == Image::FORMAT_RGB8 && byte_len >= static_cast<int64_t>(w) * h_px * 3);
-	const bool fast_rgba8 = (fmt == Image::FORMAT_RGBA8 && byte_len >= static_cast<int64_t>(w) * h_px * 4);
-	const double inv_255 = 1.0 / 255.0;
-	const double inv_255_3 = 1.0 / (255.0 * 3.0);
-
-	auto fast_height = [&](double u, double v) -> double {
-		double fu = u - std::floor(u);
-		int x = static_cast<int>(fu * static_cast<double>(w));
-		if (x >= w) x -= w;
-		if (x < 0) x += w;
-		int y = static_cast<int>(std::clamp(v, 0.0, 0.999999) * static_cast<double>(h_px));
-		if (y >= h_px) y = h_px - 1;
-		if (y < 0) y = 0;
-		const size_t idx = static_cast<size_t>(y) * static_cast<size_t>(w) + static_cast<size_t>(x);
-		if (fast_l8) return ptr[idx] * inv_255;
-		if (fast_la8) return ptr[idx * 2] * inv_255;
-		if (fast_rgb8)
-		{
-			const size_t b = idx * 3;
-			return (static_cast<int>(ptr[b]) + ptr[b + 1] + ptr[b + 2]) * inv_255_3;
-		}
-		if (fast_rgba8)
-		{
-			const size_t b = idx * 4;
-			return (static_cast<int>(ptr[b]) + ptr[b + 1] + ptr[b + 2]) * inv_255_3;
-		}
-		const Color c = work_img->get_pixel(x, y);
-		return (static_cast<double>(c.r) + c.g + c.b) / 3.0;
-	};
-
-	Output("Baking globe nav graph (%d triangles, %dx%d map, sea=%.5f)...", tri_count, w, h_px, active_sea);
-	g_nav_graph.bake(grid, config.body_name, config.radius_km, active_sea, fast_height);
-	g_nav_planet = planet_data;
-	g_nav_graph.save_to_file(cache_path);
-
-	if (out_ms) *out_ms = (GetTime() - t0) * 1000.0;
-	Output("Globe nav graph baked & cached: %s (%.1f ms)", cache_path.c_str(), out_ms ? *out_ms : 0.0);
-	return true;
+	if (out_ms) *out_ms = ms;
+	if (out_cached) *out_cached = cached;
+	return ok;
 }
 
 Dictionary compute_globe_routes_impl(PackedInt32Array triangle_ids)
@@ -683,9 +678,10 @@ Dictionary compute_globe_routes_impl(PackedInt32Array triangle_ids)
 		return out;
 	}
 
-	const double radius_km = g_nav_graph.radius_km;
-	const auto& centers = g_nav_graph.unit_centers;
-	const int n_tris = g_nav_graph.triangle_count;
+	const auto& nav_graph = shared_nav_graph();
+	const double radius_km = nav_graph.radius_km;
+	const auto& centers = nav_graph.unit_centers;
+	const int n_tris = nav_graph.triangle_count;
 
 	// 1. Air / Straight (great-circle slerp between consecutive selected triangle centers)
 	PackedVector3Array air_pts;
@@ -750,7 +746,7 @@ Dictionary compute_globe_routes_impl(PackedInt32Array triangle_ids)
 				all_valid = false;
 				continue;
 			}
-			const auto leg = g_nav_graph.find_route(a, b, mode);
+			const auto leg = shared_nav_graph().find_route(a, b, mode);
 			if (!leg.valid)
 			{
 				all_valid = false;
@@ -801,11 +797,13 @@ Dictionary compute_globe_routes_impl(PackedInt32Array triangle_ids)
 Dictionary get_triangle_nav_info_impl(int triangle_id)
 {
 	Dictionary info;
-	if (!ensure_nav_graph_ready() || triangle_id < 0 || triangle_id >= g_nav_graph.triangle_count)
+	if (!ensure_nav_graph_ready()) return info;
+	const auto& nav_graph = shared_nav_graph();
+	if (triangle_id < 0 || triangle_id >= nav_graph.triangle_count)
 	{
 		return info;
 	}
-	const auto& nt = g_nav_graph.triangles[triangle_id];
+	const auto& nt = nav_graph.triangles[triangle_id];
 	info["land_pct"] = static_cast<double>(nt.land_fraction) / 255.0 * 100.0;
 	info["terrain_index"] = static_cast<int>(nt.terrain_index);
 	info["land_cost_mult"] = nt.land_cost_multiplier();
@@ -822,12 +820,14 @@ Dictionary get_triangle_nav_info_impl(int triangle_id)
 Array get_region_river_portals_impl(int triangle_id, int min_flow)
 {
 	Array out;
-	if (!ensure_nav_graph_ready() || triangle_id < 0 || triangle_id >= g_nav_graph.triangle_count)
+	if (!ensure_nav_graph_ready()) return out;
+	const auto& nav_graph = shared_nav_graph();
+	if (triangle_id < 0 || triangle_id >= nav_graph.triangle_count)
 	{
 		return out;
 	}
 	const uint32_t mf = static_cast<uint32_t>(std::max(1, min_flow));
-	const auto portals = g_nav_graph.get_river_portals(triangle_id, mf);
+	const auto portals = nav_graph.get_river_portals(triangle_id, mf);
 	for (const auto& p : portals)
 	{
 		Dictionary d;
@@ -848,23 +848,401 @@ Dictionary get_global_river_lines_impl(int min_flow)
 	{
 		return out;
 	}
+	const auto& nav_graph = shared_nav_graph();
 	const capitalist::planet::IcoSphereGrid& grid = get_grid();
 	const uint32_t mf = static_cast<uint32_t>(std::max(1, min_flow));
-	const auto segs = g_nav_graph.get_global_river_segments(grid, mf);
+	const auto segs = nav_graph.get_global_river_segments(grid, mf);
 
+	int64_t t1_cnt = 0, t2_cnt = 0, t3_cnt = 0;
+	for (const auto& s : segs)
+	{
+		if (s.tier >= 3) t3_cnt += 2;
+		else if (s.tier == 2) t2_cnt += 2;
+		else t1_cnt += 2;
+	}
 	PackedVector3Array tier1, tier2, tier3;
+	tier1.resize(t1_cnt);
+	tier2.resize(t2_cnt);
+	tier3.resize(t3_cnt);
+	Vector3* p1 = tier1.ptrw();
+	Vector3* p2 = tier2.ptrw();
+	Vector3* p3 = tier3.ptrw();
+	int64_t i1 = 0, i2 = 0, i3 = 0;
 	for (const auto& s : segs)
 	{
 		const Vector3 a(static_cast<real_t>(s.dir_a.x), static_cast<real_t>(s.dir_a.y), static_cast<real_t>(s.dir_a.z));
 		const Vector3 b(static_cast<real_t>(s.dir_b.x), static_cast<real_t>(s.dir_b.y), static_cast<real_t>(s.dir_b.z));
-		if (s.tier >= 3) { tier3.append(a); tier3.append(b); }
-		else if (s.tier == 2) { tier2.append(a); tier2.append(b); }
-		else { tier1.append(a); tier1.append(b); }
+		if (s.tier >= 3) { p3[i3++] = a; p3[i3++] = b; }
+		else if (s.tier == 2) { p2[i2++] = a; p2[i2++] = b; }
+		else { p1[i1++] = a; p1[i1++] = b; }
 	}
 	out["tier1"] = tier1;
 	out["tier2"] = tier2;
 	out["tier3"] = tier3;
-	out["radius_km"] = g_nav_graph.radius_km;
+	out["radius_km"] = nav_graph.radius_km;
+	return out;
+}
+
+void invalidate_climate_cache()
+{
+	capitalist::planet::shared_planet_bake_cache().invalidate_climate();
+	g_climate_geom_planet.reset();
+	g_climate_geom_tri_count = 0;
+	g_climate_tex_w = 0;
+	g_climate_tex_h = 0;
+	g_climate_rgba_bytes.clear();
+}
+
+bool ensure_climate_ready(double* out_ms = nullptr)
+{
+	const double active_sea = capitalist::planet::is_sea_level_committed()
+		? capitalist::planet::committed_sea_level()
+		: g_current_sea_level;
+	double ms = 0.0;
+	bool rebuilt = false;
+	const bool ok = capitalist::planet::ensure_shared_climate_baked(
+		active_sea, &g_bump_image, &g_bump_planet, &ms, &rebuilt);
+	if (out_ms) *out_ms = ms;
+	if (ok && rebuilt)
+	{
+		const auto& cf = shared_climate_field();
+		Output(
+			"Climate field baked for %s (%d tris, obl=%.2f deg, hum=%.2f, seed=%llu, locked=%d) in %.1f ms",
+			cf.body_name.c_str(),
+			cf.triangle_count,
+			cf.obliquity_deg,
+			cf.global_humidity_scale,
+			static_cast<unsigned long long>(cf.profile.input_climate_seed),
+			cf.is_tidally_locked ? 1 : 0,
+			ms
+		);
+	}
+	return ok;
+}
+
+MeshInstance3D* get_or_create_climate_overlay_node(MeshInstance3D* planet)
+{
+	if (!planet) return nullptr;
+	Node* existing = planet->get_node_or_null(NodePath(kClimateOverlayNodeName));
+	if (MeshInstance3D* existing_mi = Object::cast_to<MeshInstance3D>(existing))
+	{
+		return existing_mi;
+	}
+	MeshInstance3D* overlay = memnew(MeshInstance3D);
+	overlay->set_name(StringName(kClimateOverlayNodeName));
+	overlay->set_cast_shadows_setting(GeometryInstance3D::SHADOW_CASTING_SETTING_OFF);
+
+	Ref<Shader> shader;
+	shader.instantiate();
+	shader->set_code(String(
+		"shader_type spatial;\n"
+		"render_mode unshaded, cull_disabled, blend_mix, depth_draw_never;\n"
+		"uniform sampler2D tri_color_tex : filter_nearest, repeat_disable;\n"
+		"void fragment() {\n"
+		"    vec4 c = texelFetch(tri_color_tex, ivec2(UV + vec2(0.5)), 0);\n"
+		"    if (c.a < 0.002) { discard; }\n"
+		"    ALBEDO = c.rgb;\n"
+		"    ALPHA = c.a;\n"
+		"}\n"
+	));
+	Ref<ShaderMaterial> mat;
+	mat.instantiate();
+	mat->set_shader(shader);
+	mat->set_render_priority(8);
+	overlay->set_material_override(mat);
+	overlay->set_visible(false);
+	planet->add_child(overlay);
+	return overlay;
+}
+
+void apply_era_sea_level_shader(double he_year)
+{
+	if (!g_planet_shader_material.is_valid()) return;
+	double eff = g_current_sea_level;
+	if (ensure_climate_ready())
+	{
+		eff = shared_climate_field().effective_sea_level(he_year);
+	}
+	g_planet_shader_material->set_shader_parameter(
+		StringName("sea_level"),
+		static_cast<real_t>(eff)
+	);
+}
+
+bool update_climate_overlay_impl(MeshInstance3D* planet, int mode_int, double orbital_phase, double he_year)
+{
+	if (!planet) return false;
+	MeshInstance3D* overlay = get_or_create_climate_overlay_node(planet);
+	if (!overlay) return false;
+
+	apply_era_sea_level_shader(he_year);
+
+	const auto mode = static_cast<capitalist::planet::climate::OverlayMode>(std::clamp(mode_int, 0, 4));
+	if (mode == capitalist::planet::climate::OVERLAY_OFF)
+	{
+		overlay->set_visible(false);
+		return true;
+	}
+	if (!ensure_climate_ready())
+	{
+		overlay->set_visible(false);
+		return false;
+	}
+
+	const auto planet_data = capitalist::planet::current_planet_data();
+	const auto& grid = get_grid();
+	const int tri_count = static_cast<int>(grid.triangles.size());
+	if (tri_count <= 0 || tri_count != shared_climate_field().triangle_count)
+	{
+		overlay->set_visible(false);
+		return false;
+	}
+
+	// Build the static climate overlay mesh ONCE per planet (2D texel coordinate stored in UV);
+	// subsequent season/era/mode updates only upload a compact ~1 MB RGBA8 lookup texture!
+	constexpr int kTexWidth = 1024;
+	const int tex_h = (tri_count + kTexWidth - 1) / kTexWidth;
+	const bool needs_mesh_rebuild =
+		(g_climate_geom_planet.lock() != planet_data) ||
+		(g_climate_geom_tri_count != tri_count) ||
+		(g_climate_tex_w != kTexWidth) ||
+		(g_climate_tex_h != tex_h) ||
+		overlay->get_mesh().is_null();
+
+	if (needs_mesh_rebuild)
+	{
+		const std::size_t vcount_unique = grid.vertices.size();
+		std::vector<Vector3> lifted_unique(vcount_unique);
+		const double radius_km = planet_data->config.radius_km + kClimateOverlayLift;
+		for (std::size_t i = 0; i < vcount_unique; ++i)
+		{
+			const auto u = capitalist::planet::normalize(grid.vertices[i]);
+			lifted_unique[i] = Vector3(
+				static_cast<real_t>(u.x * radius_km),
+				static_cast<real_t>(u.y * radius_km),
+				static_cast<real_t>(u.z * radius_km)
+			);
+		}
+
+		const int64_t vert_count = static_cast<int64_t>(tri_count) * 3;
+		PackedVector3Array verts;
+		verts.resize(vert_count);
+		Vector3* vptr = verts.ptrw();
+
+		PackedVector2Array uvs;
+		uvs.resize(vert_count);
+		Vector2* uvptr = uvs.ptrw();
+
+		for (int t = 0; t < tri_count; ++t)
+		{
+			const auto& tri = grid.triangles[static_cast<std::size_t>(t)];
+			const int64_t base = static_cast<int64_t>(t) * 3;
+			vptr[base + 0] = lifted_unique[static_cast<std::size_t>(tri.a)];
+			vptr[base + 1] = lifted_unique[static_cast<std::size_t>(tri.b)];
+			vptr[base + 2] = lifted_unique[static_cast<std::size_t>(tri.c)];
+			const Vector2 tc(static_cast<real_t>(t % kTexWidth), static_cast<real_t>(t / kTexWidth));
+			uvptr[base + 0] = tc;
+			uvptr[base + 1] = tc;
+			uvptr[base + 2] = tc;
+		}
+
+		Ref<ArrayMesh> mesh;
+		mesh.instantiate();
+		Array arrays;
+		arrays.resize(Mesh::ARRAY_MAX);
+		arrays[Mesh::ARRAY_VERTEX] = verts;
+		arrays[Mesh::ARRAY_TEX_UV] = uvs;
+		mesh->add_surface_from_arrays(Mesh::PRIMITIVE_TRIANGLES, arrays);
+		overlay->set_mesh(mesh);
+
+		g_climate_geom_planet = planet_data;
+		g_climate_geom_tri_count = tri_count;
+		g_climate_tex_w = kTexWidth;
+		g_climate_tex_h = tex_h;
+		g_climate_rgba_bytes.assign(static_cast<std::size_t>(kTexWidth) * static_cast<std::size_t>(tex_h) * 4, 0);
+	}
+
+	shared_climate_field().fill_overlay_rgba8(mode, orbital_phase, he_year, g_climate_rgba_bytes.data());
+
+	PackedByteArray pba;
+	pba.resize(static_cast<int64_t>(g_climate_rgba_bytes.size()));
+	if (!g_climate_rgba_bytes.empty())
+	{
+		std::memcpy(pba.ptrw(), g_climate_rgba_bytes.data(), g_climate_rgba_bytes.size());
+	}
+	Ref<Image> img = Image::create_from_data(kTexWidth, tex_h, false, Image::FORMAT_RGBA8, pba);
+
+	Ref<ShaderMaterial> mat = overlay->get_material_override();
+	if (mat.is_valid())
+	{
+		Variant existing_tex_var = mat->get_shader_parameter(StringName("tri_color_tex"));
+		Ref<ImageTexture> existing_tex = Object::cast_to<ImageTexture>(existing_tex_var);
+		if (existing_tex.is_valid() && existing_tex->get_width() == kTexWidth && existing_tex->get_height() == tex_h)
+		{
+			existing_tex->update(img);
+		}
+		else
+		{
+			Ref<ImageTexture> new_tex = ImageTexture::create_from_image(img);
+			mat->set_shader_parameter(StringName("tri_color_tex"), new_tex);
+		}
+	}
+
+	overlay->set_visible(true);
+	return true;
+}
+
+Dictionary get_triangle_climate_info_impl(int triangle_id, double orbital_phase, double he_year)
+{
+	Dictionary info;
+	if (!ensure_climate_ready()) return info;
+	const auto& cf = shared_climate_field();
+	if (triangle_id < 0 || triangle_id >= cf.triangle_count)
+	{
+		return info;
+	}
+	const auto& c = cf.cells[triangle_id];
+	const auto pe = cf.prepare_eval(orbital_phase, he_year);
+	const auto& era = pe.era;
+	const auto s = cf.evaluate_cell_prepared(triangle_id, pe);
+	const double glacial_cool = pe.glacial_coeff * static_cast<double>(c.glacial_lat_w);
+	const double era_mean_t = static_cast<double>(c.mean_temp_c) + era.temp_offset_c + glacial_cool;
+	const double half_swing = 0.5 * static_cast<double>(c.temp_swing_c) * pe.obl_era_scale;
+	const double m_delta = cf.monsoon_belt_delta_for_cell(c, era);
+	const double era_mean_m = std::clamp(static_cast<double>(c.mean_moisture) * era.moisture_mult + m_delta, 0.0, 1.0);
+
+	info["lat_deg"] = static_cast<double>(c.lat_deg);
+	info["lon_deg"] = static_cast<double>(c.lon_deg);
+	info["elev_km"] = static_cast<double>(c.elev_km);
+	info["ocean_dist_km"] = static_cast<double>(c.ocean_dist_km);
+	info["continentality"] = static_cast<double>(c.continentality);
+	info["river_access"] = static_cast<double>(c.river_access);
+	info["windward"] = static_cast<double>(c.windward);
+	info["monsoon_shadow"] = static_cast<double>(c.monsoon_shadow);
+	info["temp_c"] = static_cast<double>(s.temp_c);
+	info["mean_temp_c"] = era_mean_t;
+	info["min_temp_c"] = era_mean_t - half_swing;
+	info["max_temp_c"] = era_mean_t + half_swing;
+	info["temp_swing_c"] = static_cast<double>(c.temp_swing_c) * pe.obl_era_scale;
+	info["moisture"] = static_cast<double>(s.moisture);
+	info["mean_moisture"] = era_mean_m;
+	info["snow_chance"] = static_cast<double>(s.snow_chance);
+	info["is_land_era"] = s.is_land_era;
+	info["sea_level_m"] = era.sea_level_m;
+	info["era_name"] = String::utf8(era.era_name);
+	const double eff_elev_km = std::max(0.0, static_cast<double>(c.elev_km) - era.sea_level_m * 0.001);
+	const uint8_t b = s.is_land_era
+		? capitalist::planet::climate::GlobeClimateField::classify_biome_values(
+			1.0f, static_cast<float>(eff_elev_km),
+			static_cast<float>(era_mean_t),
+			static_cast<float>(era_mean_m))
+		: capitalist::planet::climate::BIOME_OCEAN;
+	info["biome"] = static_cast<int>(b);
+	info["biome_name"] = String::utf8(capitalist::planet::climate::biome_name(b));
+	return info;
+}
+
+Dictionary get_era_info_impl(double he_year)
+{
+	Dictionary out;
+	if (!ensure_climate_ready()) return out;
+	const auto& cf = shared_climate_field();
+	const auto era = cf.evaluate_era(he_year);
+	out["he_year"] = era.he_year;
+	out["cycle_kyr"] = era.cycle_kyr;
+	out["master_period_kyr"] = era.master_period_kyr;
+	out["window_start_kyr"] = cf.profile.window_start_kyr;
+	out["window_end_kyr"] = cf.profile.window_start_kyr + 15.0;
+	out["sea_level_m"] = era.sea_level_m;
+	out["effective_sea_level"] = cf.effective_sea_level(he_year);
+	out["temp_offset_c"] = era.temp_offset_c;
+	out["natural_temp_offset_c"] = era.natural_temp_offset_c;
+	out["external_forcing_c"] = era.external_forcing_c;
+	out["obliquity_delta_deg"] = era.obliquity_delta_deg;
+	out["moisture_mult"] = era.moisture_mult;
+	out["precession_monsoon_index"] = era.precession_monsoon_index;
+	out["subtropical_humid_north"] = era.subtropical_humid_north;
+	out["subtropical_humid_south"] = era.subtropical_humid_south;
+	out["sahara_green_boost"] = era.subtropical_humid_north;
+	out["ice_sheet_shift_deg"] = era.ice_sheet_shift_deg;
+	out["has_climate_cycle"] = era.has_climate_cycle;
+	out["is_earth_paleo"] = era.has_climate_cycle;
+	out["era_name"] = String::utf8(era.era_name);
+	return out;
+}
+
+Dictionary get_climate_summary_impl()
+{
+	Dictionary out;
+	if (!ensure_climate_ready())
+	{
+		return out;
+	}
+	const auto& cf = shared_climate_field();
+	const auto& sim = capitalist::session_simulation();
+	out["body_name"] = String::utf8(cf.body_name.c_str());
+	out["triangle_count"] = cf.triangle_count;
+	out["obliquity_deg"] = cf.obliquity_deg;
+	out["orbital_period_days"] = cf.orbital_period_days;
+	out["orbital_eccentricity"] = cf.orbital_eccentricity;
+	out["global_humidity_scale"] = cf.global_humidity_scale;
+	out["ocean_share"] = cf.ocean_share;
+	out["master_period_kyr"] = cf.profile.master_period_kyr;
+	out["tilt_period_kyr"] = cf.profile.tilt_period_kyr;
+	out["precession_period_kyr"] = cf.profile.precession_period_kyr;
+	out["window_start_kyr"] = cf.profile.window_start_kyr;
+	out["window_end_kyr"] = cf.profile.window_start_kyr + 15.0;
+	out["baseline_kyr"] = cf.profile.he_to_kyr(cf.profile.baseline_he_year);
+	out["climate_seed"] = String::num_uint64(cf.profile.input_climate_seed);
+	out["has_climate_cycle"] = cf.profile.active;
+	out["is_tidally_locked"] = cf.is_tidally_locked;
+	out["is_earth_paleo"] = cf.profile.active;
+	out["orbital_phase"] = cf.orbital_phase_from_date(sim.world.game_date);
+	out["he_year"] = static_cast<double>(sim.world.game_date.get_holocene_year());
+	out["game_date_text"] = String::utf8(capitalist::format_date_ddmmyyyy(sim.world.game_date).c_str());
+	return out;
+}
+
+Dictionary get_climate_cycle_curve_impl(int sample_count)
+{
+	Dictionary out;
+	if (!ensure_climate_ready()) return out;
+	const auto& cf = shared_climate_field();
+	const auto& prof = cf.profile;
+	const int n = std::clamp(sample_count, 32, 1024);
+
+	PackedFloat32Array temps;
+	PackedFloat32Array sawtooth;
+	PackedFloat32Array sea_m;
+	temps.resize(n + 1);
+	sawtooth.resize(n + 1);
+	sea_m.resize(n + 1);
+	float* tptr = temps.ptrw();
+	float* swptr = sawtooth.ptrw();
+	float* sptr = sea_m.ptrw();
+
+	const double step_kyr = prof.master_period_kyr / static_cast<double>(n);
+	for (int i = 0; i <= n; ++i)
+	{
+		const double k = static_cast<double>(i) * step_kyr;
+		const double he = prof.kyr_to_he(k);
+		const auto era = prof.evaluate(he);
+		tptr[i] = static_cast<float>(era.temp_offset_c);
+		swptr[i] = static_cast<float>(prof.pure_sawtooth_c(k) - prof.baseline_natural_temp_c);
+		sptr[i] = static_cast<float>(era.sea_level_m);
+	}
+
+	out["master_period_kyr"] = prof.master_period_kyr;
+	out["tilt_period_kyr"] = prof.tilt_period_kyr;
+	out["precession_period_kyr"] = prof.precession_period_kyr;
+	out["window_start_kyr"] = prof.window_start_kyr;
+	out["window_end_kyr"] = prof.window_start_kyr + 15.0;
+	out["baseline_kyr"] = prof.he_to_kyr(prof.baseline_he_year);
+	out["climate_seed"] = String::num_uint64(prof.input_climate_seed);
+	out["ocean_share"] = cf.ocean_share;
+	out["temps"] = temps;
+	out["sawtooth"] = sawtooth;
+	out["sea_m"] = sea_m;
 	return out;
 }
 
@@ -919,23 +1297,31 @@ RegionCandidate build_region_candidate(int triangle_id)
     g_bump_image = image;
     g_texture_width = image->get_width();
     g_texture_height = image->get_height();
+    FastBumpSampler sampler;
+    if (!sampler.init(image))
+    {
+        return {};
+    }
     auto candidate = capitalist::planet::sample_region_candidate(data, triangle_id, 32,
-        [](double u, double v) {
-            const double px = u * g_texture_width - 0.5;
-            const double py = v * g_texture_height - 0.5;
+        [&](double u, double v) {
+            const double px = u * sampler.w - 0.5;
+            const double py = v * sampler.h - 0.5;
             const int x = static_cast<int>(std::floor(px));
             const int y = static_cast<int>(std::floor(py));
             const double fx = px - x, fy = py - y;
-            const auto pixel = [](int sx, int sy) {
-                return sample_bump_height(positive_mod(sx, g_texture_width), sy);
-            };
-            return (1.0-fy)*((1.0-fx)*pixel(x,y) + fx*pixel(x+1,y)) +
-                fy*((1.0-fx)*pixel(x,y+1) + fx*pixel(x+1,y+1));
+            const int x0 = positive_mod(x, sampler.w);
+            const int x1 = (x0 + 1 < sampler.w) ? (x0 + 1) : 0;
+            const double h00 = sampler.sample_xy(x0, y);
+            const double h10 = sampler.sample_xy(x1, y);
+            const double h01 = sampler.sample_xy(x0, y + 1);
+            const double h11 = sampler.sample_xy(x1, y + 1);
+            return (1.0 - fy) * ((1.0 - fx) * h00 + fx * h10) +
+                   fy * ((1.0 - fx) * h01 + fx * h11);
         });
     for (auto& sample : candidate.height_samples)
     {
-        sample.texture_x = std::min(g_texture_width-1, static_cast<int>(sample.u*g_texture_width));
-        sample.texture_y = std::min(g_texture_height-1, static_cast<int>(sample.v*g_texture_height));
+        sample.texture_x = std::min(g_texture_width - 1, static_cast<int>(sample.u * g_texture_width));
+        sample.texture_y = std::min(g_texture_height - 1, static_cast<int>(sample.v * g_texture_height));
     }
     return candidate;
 }
@@ -998,29 +1384,19 @@ void update_selected_triangle_surface(MeshInstance3D* planet, int triangle_id)
 int find_nearest_triangle(const Vector3& surface_direction)
 {
 	const capitalist::planet::IcoSphereGrid& grid = get_grid();
-
-	int best_id = -1;
-	double best_score = -2.0;
-
-	for (std::size_t i = 0; i < grid.triangles.size(); ++i)
-	{
-		const Vector3 center_direction =
-			triangle_center_direction(grid, grid.triangles[i]);
-
-		const double score = static_cast<double>(center_direction.dot(surface_direction));
-
-		if (score > best_score)
-		{
-			best_score = score;
-			best_id = static_cast<int>(i);
+	const int freq = capitalist::planet::current_l2_mesh_stats().frequency;
+	return capitalist::planet::find_nearest_l2_triangle(
+		grid,
+		freq,
+		capitalist::planet::Vec3{
+			static_cast<double>(surface_direction.x),
+			static_cast<double>(surface_direction.y),
+			static_cast<double>(surface_direction.z)
 		}
-	}
-
-	return best_id;
+	);
 }
 
-int select_triangle_from_ray_impl(Vector3 ray_origin,
-								  Vector3 ray_direction)
+int pick_triangle_from_ray_impl(Vector3 ray_origin, Vector3 ray_direction)
 {
 	if (ray_direction.length_squared() <= 0.0f)
 	{
@@ -1043,29 +1419,29 @@ int select_triangle_from_ray_impl(Vector3 ray_origin,
 
 	if (discriminant < 0.0)
 	{
-		Output("No globe hit.");
 		return -1;
 	}
 
 	const double root = std::sqrt(discriminant);
 	double hit_distance = (-b - root) * 0.5;
-
 	if (hit_distance < 0.0)
 	{
 		hit_distance = (-b + root) * 0.5;
 	}
-
 	if (hit_distance < 0.0)
 	{
-		Output("No globe hit in front of camera.");
 		return -1;
 	}
 
 	const Vector3 hit_point =
 		ray_origin + ray_direction * static_cast<real_t>(hit_distance);
-	const Vector3 surface_direction = hit_point.normalized();
+	return find_nearest_triangle(hit_point.normalized());
+}
 
-	const int triangle_id = find_nearest_triangle(surface_direction);
+int select_triangle_from_ray_impl(Vector3 ray_origin,
+								  Vector3 ray_direction)
+{
+	const int triangle_id = pick_triangle_from_ray_impl(ray_origin, ray_direction);
 	if (triangle_id < 0)
 	{
 		Output("No L2 triangle selected.");
@@ -1114,67 +1490,122 @@ void rebuild_planet_mesh_impl(MeshInstance3D* planet)
 		capitalist::planet::current_l2_mesh_stats();
 	const capitalist::planet::IcoSphereGrid& grid = get_grid();
 
+	const std::size_t base_vcount = grid.vertices.size();
+	const std::size_t tri_count = grid.triangles.size();
+
 	Output(
 		"%s L2 grid ready: frequency %d, %d vertices, %d triangles",
 		config.body_name.c_str(),
 		stats.frequency,
-		static_cast<int>(grid.vertices.size()),
-		static_cast<int>(grid.triangles.size())
+		static_cast<int>(base_vcount),
+		static_cast<int>(tri_count)
 	);
 
-	const int render_vertex_count =
-		static_cast<int>(grid.triangles.size() * 3);
+	// Precompute unit normals, base UVs, and lifted wireframe vertices once per unique grid vertex
+	std::vector<Vector3> base_pos(base_vcount);
+	std::vector<Vector3> base_norm(base_vcount);
+	std::vector<Vector2> base_uv(base_vcount);
+	PackedVector3Array edge_vertices;
+	edge_vertices.resize(static_cast<int64_t>(base_vcount));
+	Vector3* edge_vptr = edge_vertices.ptrw();
+	const real_t edge_radius = static_cast<real_t>(config.radius_km + kEdgeLift);
 
+	for (std::size_t i = 0; i < base_vcount; ++i)
+	{
+		const Vector3 pos = to_godot_vec3(grid.vertices[i]);
+		const Vector3 nrm = pos.normalized();
+		base_pos[i] = pos;
+		base_norm[i] = nrm;
+		base_uv[i] = sphere_uv(nrm);
+		edge_vptr[i] = nrm * edge_radius;
+	}
+
+	// Build indexed sphere mesh: share all non-seam vertices (~6x fewer GPU vertices!),
+	// duplicating only vertices on the ~0.2% of triangles that cross the UV antimeridian seam.
+	std::vector<Vector3> seam_pos;
+	std::vector<Vector3> seam_norm;
+	std::vector<Vector2> seam_uv;
+	seam_pos.reserve(static_cast<std::size_t>(stats.frequency) * 16);
+	seam_norm.reserve(static_cast<std::size_t>(stats.frequency) * 16);
+	seam_uv.reserve(static_cast<std::size_t>(stats.frequency) * 16);
+
+	PackedInt32Array tri_indices;
+	tri_indices.resize(static_cast<int64_t>(tri_count * 3));
+	int32_t* tidx_ptr = tri_indices.ptrw();
+
+	// Deduplicate shared manifold edges (emit only u < v -> cuts wireframe line count in half!)
+	std::vector<int32_t> unique_edge_indices;
+	unique_edge_indices.reserve(tri_count * 3);
+
+	int64_t t_cursor = 0;
+	for (std::size_t ti = 0; ti < tri_count; ++ti)
+	{
+		const auto& triangle = grid.triangles[ti];
+		const int idx[3] = { triangle.a, triangle.b, triangle.c };
+		Vector2 tri_uvs[3] = {
+			base_uv[static_cast<std::size_t>(idx[0])],
+			base_uv[static_cast<std::size_t>(idx[1])],
+			base_uv[static_cast<std::size_t>(idx[2])]
+		};
+		const real_t min_u = std::min({ tri_uvs[0].x, tri_uvs[1].x, tri_uvs[2].x });
+		const real_t max_u = std::max({ tri_uvs[0].x, tri_uvs[1].x, tri_uvs[2].x });
+
+		if (max_u - min_u > 0.5f)
+		{
+			for (int k = 0; k < 3; ++k)
+			{
+				if (tri_uvs[k].x < 0.5f)
+				{
+					const int32_t dup_idx = static_cast<int32_t>(base_vcount + seam_pos.size());
+					seam_pos.push_back(base_pos[static_cast<std::size_t>(idx[k])]);
+					seam_norm.push_back(base_norm[static_cast<std::size_t>(idx[k])]);
+					seam_uv.push_back(Vector2(tri_uvs[k].x + 1.0f, tri_uvs[k].y));
+					tidx_ptr[t_cursor++] = dup_idx;
+				}
+				else
+				{
+					tidx_ptr[t_cursor++] = idx[k];
+				}
+			}
+		}
+		else
+		{
+			tidx_ptr[t_cursor++] = idx[0];
+			tidx_ptr[t_cursor++] = idx[1];
+			tidx_ptr[t_cursor++] = idx[2];
+		}
+
+		if (triangle.a < triangle.b) { unique_edge_indices.push_back(triangle.a); unique_edge_indices.push_back(triangle.b); }
+		if (triangle.b < triangle.c) { unique_edge_indices.push_back(triangle.b); unique_edge_indices.push_back(triangle.c); }
+		if (triangle.c < triangle.a) { unique_edge_indices.push_back(triangle.c); unique_edge_indices.push_back(triangle.a); }
+	}
+
+	const int64_t render_vertex_count = static_cast<int64_t>(base_vcount + seam_pos.size());
 	PackedVector3Array vertices;
 	PackedVector3Array normals;
 	PackedVector2Array uvs;
-	PackedVector3Array edge_vertices;
-	PackedInt32Array edge_indices;
-
 	vertices.resize(render_vertex_count);
 	normals.resize(render_vertex_count);
 	uvs.resize(render_vertex_count);
-	edge_vertices.resize(static_cast<int>(grid.vertices.size()));
-	edge_indices.resize(static_cast<int>(grid.triangles.size() * 6));
 
-	int cursor = 0;
-	int edge_index_cursor = 0;
-
-	for (std::size_t i = 0; i < grid.vertices.size(); ++i)
+	Vector3* vptr = vertices.ptrw();
+	Vector3* nptr = normals.ptrw();
+	Vector2* uvptr = uvs.ptrw();
+	std::memcpy(vptr, base_pos.data(), base_vcount * sizeof(Vector3));
+	std::memcpy(nptr, base_norm.data(), base_vcount * sizeof(Vector3));
+	std::memcpy(uvptr, base_uv.data(), base_vcount * sizeof(Vector2));
+	if (!seam_pos.empty())
 	{
-		edge_vertices.set(static_cast<int>(i), lifted_vertex(grid.vertices[i], kEdgeLift));
+		std::memcpy(vptr + base_vcount, seam_pos.data(), seam_pos.size() * sizeof(Vector3));
+		std::memcpy(nptr + base_vcount, seam_norm.data(), seam_norm.size() * sizeof(Vector3));
+		std::memcpy(uvptr + base_vcount, seam_uv.data(), seam_uv.size() * sizeof(Vector2));
 	}
 
-	for (const capitalist::planet::TriangleIndex& triangle : grid.triangles)
+	PackedInt32Array edge_indices;
+	edge_indices.resize(static_cast<int64_t>(unique_edge_indices.size()));
+	if (!unique_edge_indices.empty())
 	{
-		Vector3 tri_vertices[3] = {
-			to_godot_vec3(grid.vertices[triangle.a]),
-			to_godot_vec3(grid.vertices[triangle.b]),
-			to_godot_vec3(grid.vertices[triangle.c])
-		};
-
-		Vector2 tri_uvs[3] = {
-			sphere_uv(tri_vertices[0]),
-			sphere_uv(tri_vertices[1]),
-			sphere_uv(tri_vertices[2])
-		};
-
-		fix_triangle_uv_seam(tri_uvs);
-
-		for (int i = 0; i < 3; ++i)
-		{
-			vertices.set(cursor, tri_vertices[i]);
-			normals.set(cursor, tri_vertices[i].normalized());
-			uvs.set(cursor, tri_uvs[i]);
-			cursor += 1;
-		}
-
-		edge_indices.set(edge_index_cursor++, triangle.a);
-		edge_indices.set(edge_index_cursor++, triangle.b);
-		edge_indices.set(edge_index_cursor++, triangle.b);
-		edge_indices.set(edge_index_cursor++, triangle.c);
-		edge_indices.set(edge_index_cursor++, triangle.c);
-		edge_indices.set(edge_index_cursor++, triangle.a);
+		std::memcpy(edge_indices.ptrw(), unique_edge_indices.data(), unique_edge_indices.size() * sizeof(int32_t));
 	}
 
 	Array arrays;
@@ -1182,6 +1613,7 @@ void rebuild_planet_mesh_impl(MeshInstance3D* planet)
 	arrays[Mesh::ARRAY_VERTEX] = vertices;
 	arrays[Mesh::ARRAY_NORMAL] = normals;
 	arrays[Mesh::ARRAY_TEX_UV] = uvs;
+	arrays[Mesh::ARRAY_INDEX] = tri_indices;
 
 	Ref<ArrayMesh> mesh;
 	mesh.instantiate();
@@ -1204,25 +1636,12 @@ void rebuild_planet_mesh_impl(MeshInstance3D* planet)
 		BitField<Mesh::ArrayFormat>(Mesh::ARRAY_FLAG_USE_DYNAMIC_UPDATE)
 	);
 
-	Ref<StandardMaterial3D> material;
-	material.instantiate();
-
 	String bump_path = String::utf8(config.bump_texture_path.c_str());
 	Ref<Texture2D> texture = load_planet_texture(bump_path);
-
-	if (texture.is_valid())
-	{
-		material->set_texture(BaseMaterial3D::TEXTURE_ALBEDO, texture);
-	}
-	else
+	if (!texture.is_valid())
 	{
 		Output("Planet texture failed to load: %s", config.bump_texture_path.c_str());
 	}
-
-	material->set_roughness(1.0f);
-	material->set_cull_mode(BaseMaterial3D::CULL_DISABLED);
-	material->set_flag(BaseMaterial3D::FLAG_USE_TEXTURE_REPEAT, true);
-	material->set_texture_filter(BaseMaterial3D::TEXTURE_FILTER_LINEAR_WITH_MIPMAPS);
 
 	if (capitalist::planet::is_sea_level_committed())
 	{
@@ -1252,6 +1671,16 @@ void rebuild_planet_mesh_impl(MeshInstance3D* planet)
 	}
 	else
 	{
+		Ref<StandardMaterial3D> material;
+		material.instantiate();
+		if (texture.is_valid())
+		{
+			material->set_texture(BaseMaterial3D::TEXTURE_ALBEDO, texture);
+		}
+		material->set_roughness(1.0f);
+		material->set_cull_mode(BaseMaterial3D::CULL_DISABLED);
+		material->set_flag(BaseMaterial3D::FLAG_USE_TEXTURE_REPEAT, true);
+		material->set_texture_filter(BaseMaterial3D::TEXTURE_FILTER_LINEAR_WITH_MIPMAPS);
 		mesh->surface_set_material(0, material);
 	}
 
@@ -1318,16 +1747,94 @@ void OnReady(Caller* instance)
 	rebuild_planet_mesh_impl(planet);
 }
 
-int select_triangle_from_ray(Vector3 ray_origin, Vector3 ray_direction)
+// Return `double` (exact for all 32-bit ints) to avoid Jenova 0.3.9.9 32-bit `int` return upper-bits corruption.
+double pick_triangle_from_ray(Vector3 ray_origin, Vector3 ray_direction)
 {
-	return select_triangle_from_ray_impl(ray_origin, ray_direction);
+	return static_cast<double>(pick_triangle_from_ray_impl(ray_origin, ray_direction));
 }
 
-int select_triangle_from_ray_for_planet(Variant planet_value,
-										Vector3 ray_origin,
-										Vector3 ray_direction)
+Dictionary get_lifted_triangle_mesh_verts(PackedInt32Array triangle_ids, double lift)
 {
-	return select_triangle_from_ray_impl(ray_origin, ray_direction);
+	Dictionary res;
+	const capitalist::planet::IcoSphereGrid& grid = get_grid();
+	const int tri_count = static_cast<int>(grid.triangles.size());
+	const real_t radius_lifted = static_cast<real_t>(capitalist::planet::current_planet_config().radius_km + lift);
+
+	int64_t valid_count = 0;
+	for (int64_t i = 0; i < triangle_ids.size(); ++i)
+	{
+		const int tid = triangle_ids[i];
+		if (tid >= 0 && tid < tri_count) ++valid_count;
+	}
+
+	PackedVector3Array verts;
+	PackedVector3Array norms;
+	verts.resize(valid_count * 3);
+	norms.resize(valid_count * 3);
+	Vector3* vptr = verts.ptrw();
+	Vector3* nptr = norms.ptrw();
+	int64_t cur = 0;
+	for (int64_t i = 0; i < triangle_ids.size(); ++i)
+	{
+		const int tid = triangle_ids[i];
+		if (tid < 0 || tid >= tri_count) continue;
+		const auto& tri = grid.triangles[static_cast<std::size_t>(tid)];
+		const Vector3 n0 = to_godot_vec3(grid.vertices[static_cast<std::size_t>(tri.a)]).normalized();
+		const Vector3 n1 = to_godot_vec3(grid.vertices[static_cast<std::size_t>(tri.b)]).normalized();
+		const Vector3 n2 = to_godot_vec3(grid.vertices[static_cast<std::size_t>(tri.c)]).normalized();
+		vptr[cur] = n0 * radius_lifted; nptr[cur] = n0; ++cur;
+		vptr[cur] = n1 * radius_lifted; nptr[cur] = n1; ++cur;
+		vptr[cur] = n2 * radius_lifted; nptr[cur] = n2; ++cur;
+	}
+	res["vertices"] = verts;
+	res["normals"] = norms;
+	return res;
+}
+
+Dictionary get_lifted_triangle_wire_verts(PackedInt32Array triangle_ids, double lift)
+{
+	Dictionary res;
+	const capitalist::planet::IcoSphereGrid& grid = get_grid();
+	const int tri_count = static_cast<int>(grid.triangles.size());
+	const real_t radius_lifted = static_cast<real_t>(capitalist::planet::current_planet_config().radius_km + lift);
+
+	int64_t valid_count = 0;
+	for (int64_t i = 0; i < triangle_ids.size(); ++i)
+	{
+		const int tid = triangle_ids[i];
+		if (tid >= 0 && tid < tri_count) ++valid_count;
+	}
+
+	PackedVector3Array out;
+	out.resize(valid_count * 6);
+	Vector3* ptr = out.ptrw();
+	int64_t cur = 0;
+	for (int64_t i = 0; i < triangle_ids.size(); ++i)
+	{
+		const int tid = triangle_ids[i];
+		if (tid < 0 || tid >= tri_count) continue;
+		const auto& tri = grid.triangles[static_cast<std::size_t>(tid)];
+		const Vector3 l0 = to_godot_vec3(grid.vertices[static_cast<std::size_t>(tri.a)]).normalized() * radius_lifted;
+		const Vector3 l1 = to_godot_vec3(grid.vertices[static_cast<std::size_t>(tri.b)]).normalized() * radius_lifted;
+		const Vector3 l2 = to_godot_vec3(grid.vertices[static_cast<std::size_t>(tri.c)]).normalized() * radius_lifted;
+		ptr[cur++] = l0; ptr[cur++] = l1;
+		ptr[cur++] = l1; ptr[cur++] = l2;
+		ptr[cur++] = l2; ptr[cur++] = l0;
+	}
+	res["vertices"] = out;
+	return res;
+}
+
+double select_triangle_from_ray(Vector3 ray_origin, Vector3 ray_direction)
+{
+	return static_cast<double>(select_triangle_from_ray_impl(ray_origin, ray_direction));
+}
+
+double select_triangle_from_ray_for_planet(Variant planet_value,
+										   Vector3 ray_origin,
+										   Vector3 ray_direction)
+{
+	return static_cast<double>(select_triangle_from_ray_impl(ray_origin, ray_direction));
 }
 
 void refresh_selection_highlight()
@@ -1372,9 +1879,9 @@ void bake_river_portals_for_active_region(int region_index, int triangle_id)
 		return;
 	}
 	std::vector<capitalist::SavedRiverPortal> saved;
-	if (ensure_nav_graph_ready() && triangle_id < g_nav_graph.triangle_count)
+	if (ensure_nav_graph_ready() && triangle_id < shared_nav_graph().triangle_count)
 	{
-		const auto portals = g_nav_graph.get_river_portals(triangle_id, 4u);
+		const auto portals = shared_nav_graph().get_river_portals(triangle_id, 4u);
 		saved.reserve(portals.size());
 		for (const auto& p : portals)
 		{
@@ -1390,12 +1897,12 @@ void bake_river_portals_for_active_region(int region_index, int triangle_id)
 	capitalist::planet::set_region_river_portals(region_index, saved);
 }
 
-int activate_selected_region()
+double activate_selected_region()
 {
 	if (!capitalist::planet::is_sea_level_committed())
 	{
 		Output("Cannot activate selected region candidate: sea level has not been committed.");
-		return -1;
+		return -1.0;
 	}
 	const int active_region_index =
 		capitalist::planet::activate_selected_region_candidate();
@@ -1403,7 +1910,7 @@ int activate_selected_region()
 	if (active_region_index < 0)
 	{
 		Output("No selected region candidate to activate.");
-		return -1;
+		return -1.0;
 	}
 
 	const auto& regions = capitalist::planet::active_regions();
@@ -1418,21 +1925,21 @@ int activate_selected_region()
 		static_cast<int>(capitalist::planet::active_regions().size())
 	);
 
-	return active_region_index;
+	return static_cast<double>(active_region_index);
 }
 
-int activate_triangle_region(int triangle_id)
+double activate_triangle_region(int triangle_id)
 {
 	if (!capitalist::planet::is_sea_level_committed())
 	{
 		Output("Cannot activate triangle %d: sea level has not been committed.", triangle_id);
-		return -1;
+		return -1.0;
 	}
 	const RegionCandidate candidate = build_region_candidate(triangle_id);
 	if (!capitalist::planet::is_valid_region_candidate(candidate))
 	{
 		Output("No valid L2 triangle to activate: %d", triangle_id);
-		return -1;
+		return -1.0;
 	}
 
 	capitalist::planet::set_selected_region_candidate(candidate);
@@ -1443,7 +1950,7 @@ int activate_triangle_region(int triangle_id)
 	if (active_region_index < 0)
 	{
 		Output("L2 triangle activation failed: %d", triangle_id);
-		return -1;
+		return -1.0;
 	}
 
 	bake_river_portals_for_active_region(active_region_index, triangle_id);
@@ -1454,14 +1961,14 @@ int activate_triangle_region(int triangle_id)
 		static_cast<int>(capitalist::planet::active_regions().size())
 	);
 
-	return static_cast<int64_t>(active_region_index);
+	return static_cast<double>(active_region_index);
 }
 
-int get_active_region_index_for_triangle(int triangle_id)
+double get_active_region_index_for_triangle(int triangle_id)
 {
 	const capitalist::planet::PlanetConfig& config =
 		capitalist::planet::current_planet_config();
-	return capitalist::planet::find_active_region_index(config.body_name, triangle_id);
+	return static_cast<double>(capitalist::planet::find_active_region_index(config.body_name, triangle_id));
 }
 
 PackedInt32Array get_active_triangle_ids()
@@ -1499,8 +2006,13 @@ void set_sea_level(double val)
 void commit_sea_level(double val)
 {
 	g_current_sea_level = std::clamp(val, 0.0, 1.0);
-	g_nav_planet.reset();
-	g_nav_graph = capitalist::planet::nav::NavGraph{};
+	const bool sea_changed = (!capitalist::planet::is_sea_level_committed()) ||
+		(std::abs(capitalist::planet::committed_sea_level() - g_current_sea_level) > 1e-6);
+	if (sea_changed)
+	{
+		capitalist::planet::shared_planet_bake_cache().invalidate_all();
+		invalidate_climate_cache();
+	}
 	if (g_planet_shader_material.is_valid())
 	{
 		g_planet_shader_material->set_shader_parameter(
@@ -1606,9 +2118,9 @@ void set_grid_visible(int visible)
 	}
 }
 
-int is_grid_visible()
+double is_grid_visible()
 {
-	return g_grid_visible ? 1 : 0;
+	return g_grid_visible ? 1.0 : 0.0;
 }
 
 String get_planet_name()
@@ -1843,13 +2355,13 @@ bool load_planet_from_folder(const String& folder_path, const String& target_bod
 	// Reset committed sea level flag when loading a new planet in editor
 	capitalist::planet::uncommit_sea_level();
 
-	// Invalidate cached bump image, ocean CDF & nav graph
+	// Invalidate cached bump image, ocean CDF & shared nav/climate bake cache
 	g_bump_image.unref();
 	g_bump_planet.reset();
 	g_ocean_cdf.clear();
 	g_ocean_cdf_planet.reset();
-	g_nav_planet.reset();
-	g_nav_graph = capitalist::planet::nav::NavGraph{};
+	capitalist::planet::shared_planet_bake_cache().invalidate_all();
+	invalidate_climate_cache();
 
 	if (!s_planet_node && !g_planet_instance_ids.empty())
 	{
@@ -1880,6 +2392,101 @@ Array get_region_river_portals(int triangle_id, int min_flow)
 Dictionary get_global_river_lines(int min_flow)
 {
 	return get_global_river_lines_impl(min_flow);
+}
+
+bool update_climate_overlay(int mode, double orbital_phase, double he_year)
+{
+	if (!s_planet_node && !g_planet_instance_ids.empty())
+	{
+		s_planet_node = get_registered_planet(g_planet_instance_ids.back());
+	}
+	return update_climate_overlay_impl(s_planet_node, mode, orbital_phase, he_year);
+}
+
+Dictionary get_triangle_climate_info(int triangle_id, double orbital_phase, double he_year)
+{
+	return get_triangle_climate_info_impl(triangle_id, orbital_phase, he_year);
+}
+
+Dictionary get_era_info(double he_year)
+{
+	return get_era_info_impl(he_year);
+}
+
+double set_era_sea_level_preview(double he_year)
+{
+	apply_era_sea_level_shader(he_year);
+	if (!ensure_climate_ready()) return g_current_sea_level;
+	return shared_climate_field().effective_sea_level(he_year);
+}
+
+Dictionary get_climate_summary()
+{
+	return get_climate_summary_impl();
+}
+
+void set_climate_seed(const String& seed_str)
+{
+	const CharString utf8 = seed_str.utf8();
+	const uint64_t parsed = capitalist::planet::climate::PlanetClimateProfile::parse_climate_seed_string(
+		std::string(utf8.get_data()));
+	capitalist::planet::set_current_planet_climate_seed(parsed);
+	invalidate_climate_cache();
+	ensure_climate_ready();
+}
+
+String get_climate_seed()
+{
+	return String::num_uint64(capitalist::planet::current_planet_climate_seed());
+}
+
+Dictionary get_climate_cycle_curve(int sample_count)
+{
+	return get_climate_cycle_curve_impl(sample_count);
+}
+
+Dictionary get_era_info_at_kyr(double cycle_kyr)
+{
+	if (!ensure_climate_ready()) return Dictionary();
+	const double he = shared_climate_field().profile.kyr_to_he(cycle_kyr);
+	return get_era_info_impl(he);
+}
+
+bool update_climate_overlay_at_kyr(int mode, double orbital_phase, double cycle_kyr)
+{
+	if (!s_planet_node && !g_planet_instance_ids.empty())
+	{
+		s_planet_node = get_registered_planet(g_planet_instance_ids.back());
+	}
+	if (!ensure_climate_ready()) return false;
+	const double he = shared_climate_field().profile.kyr_to_he(cycle_kyr);
+	return update_climate_overlay_impl(s_planet_node, mode, orbital_phase, he);
+}
+
+double set_era_sea_level_preview_at_kyr(double cycle_kyr)
+{
+	if (!ensure_climate_ready()) return g_current_sea_level;
+	const double he = shared_climate_field().profile.kyr_to_he(cycle_kyr);
+	apply_era_sea_level_shader(he);
+	return shared_climate_field().effective_sea_level(he);
+}
+
+Dictionary get_triangle_climate_info_at_kyr(int triangle_id, double orbital_phase, double cycle_kyr)
+{
+	if (!ensure_climate_ready()) return Dictionary();
+	const double he = shared_climate_field().profile.kyr_to_he(cycle_kyr);
+	return get_triangle_climate_info_impl(triangle_id, orbital_phase, he);
+}
+
+double get_current_orbital_phase()
+{
+	if (!ensure_climate_ready()) return 0.0;
+	return shared_climate_field().orbital_phase_from_date(capitalist::session_simulation().world.game_date);
+}
+
+double get_current_he_year()
+{
+	return static_cast<double>(capitalist::session_simulation().world.game_date.get_holocene_year());
 }
 
 JENOVA_SCRIPT_END

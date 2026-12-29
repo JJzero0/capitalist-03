@@ -60,6 +60,9 @@ struct PlanetConfig
 	double orbital_eccentricity = 0.0167;
 	bool is_tidally_locked = false;
 
+	// Session-specific climate noise seed (0 = deterministic .sc-only default)
+	std::uint64_t climate_seed = 0;
+
 	[[nodiscard]] inline PlanetaryTimeConfig get_time_config() const
 	{
 		PlanetaryTimeConfig cfg;
@@ -432,7 +435,10 @@ namespace capitalist
 
 	struct WorldMetadata
 	{
+		static constexpr int kCurrentGameSaveVersion = 2;
 		std::uint64_t seed = 0;
+		std::uint64_t climate_seed = 0;
+		int game_save_version = kCurrentGameSaveVersion;
 		std::int64_t created_unix_time = 0;
 		std::int64_t last_saved_unix_time = 0;
 	};

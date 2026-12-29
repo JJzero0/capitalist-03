@@ -176,64 +176,88 @@ static func format_short_usd(val: float) -> String:
 	return "$%.0f" % val
 
 
-static func level_pop_weight(level: int) -> float:
-	# Steep exponential decay within each tier so lower wealth inside a tier is much more common
+static var _pop_weights: PackedFloat64Array = PackedFloat64Array()
+static var _pop_prefix: PackedFloat64Array = PackedFloat64Array()
+
+
+static func _ensure_pop_tables() -> void:
+	if _pop_weights.size() == 101:
+		return
+	_pop_weights = PackedFloat64Array()
+	_pop_weights.resize(101)
+	_pop_prefix = PackedFloat64Array()
+	_pop_prefix.resize(101)
+	_pop_weights[0] = 0.0
+	_pop_prefix[0] = 0.0
 	for td in TIER_DEFS:
 		var t_max: int = int(td["max"])
 		var t_min: int = int(td["min"])
-		if level >= t_min and level <= t_max:
-			var norm_sum := 0.0
-			var k := 0.16 # steeper inside wealthier bands
-			if str(td["id"]) == "billionaire":
-				k = 0.24
-			elif str(td["id"]) == "millionaire":
-				k = 0.18
-			elif str(td["id"]) == "middle":
-				k = 0.10
-			else:
-				k = 0.04
-			for lv in range(t_min, t_max + 1):
-				norm_sum += exp(-k * float(lv - t_min))
-			var w := exp(-k * float(level - t_min)) / maxf(1e-12, norm_sum)
-			return float(td["pop_weight"]) * w
-	return 0.0
+		var tid: String = str(td["id"])
+		var k := 0.04
+		if tid == "billionaire":
+			k = 0.24
+		elif tid == "millionaire":
+			k = 0.18
+		elif tid == "middle":
+			k = 0.10
+		var norm_sum := 0.0
+		for lv in range(t_min, t_max + 1):
+			norm_sum += exp(-k * float(lv - t_min))
+		var inv_norm := float(td["pop_weight"]) / maxf(1e-12, norm_sum)
+		for lv in range(t_min, t_max + 1):
+			_pop_weights[lv] = exp(-k * float(lv - t_min)) * inv_norm
+	var running := 0.0
+	for lv in range(1, 101):
+		running += _pop_weights[lv]
+		_pop_prefix[lv] = running
+
+
+static func level_pop_weight(level: int) -> float:
+	# Steep exponential decay within each tier so lower wealth inside a tier is much more common
+	if level < 1 or level > 100:
+		return 0.0
+	_ensure_pop_tables()
+	return _pop_weights[level]
 
 
 static func tier_odds_in_range(high_v: int, low_v: int) -> Dictionary:
+	_ensure_pop_tables()
 	var h := clampi(maxi(high_v, low_v), 1, 100)
 	var l := clampi(mini(high_v, low_v), 1, 100)
-	var total := 0.0
-	var per_tier := {}
+	var total := _pop_prefix[h] - _pop_prefix[l - 1]
+	var pct := {}
+	var inv_total := (100.0 / total) if total > 0.0 else 0.0
 	for td in TIER_DEFS:
 		var tid: String = str(td["id"])
-		var s := 0.0
 		var ov_h := mini(h, int(td["max"]))
 		var ov_l := maxi(l, int(td["min"]))
-		for lv in range(ov_l, ov_h + 1):
-			s += level_pop_weight(lv)
-		per_tier[tid] = s
-		total += s
-	var pct := {}
-	for tid in per_tier.keys():
-		pct[tid] = (float(per_tier[tid]) / total * 100.0) if total > 0.0 else 0.0
+		if ov_h >= ov_l and total > 0.0:
+			var s := _pop_prefix[ov_h] - _pop_prefix[ov_l - 1]
+			pct[tid] = s * inv_total
+		else:
+			pct[tid] = 0.0
 	return pct
 
 
 static func sample_weighted_level(rng: RandomNumberGenerator, high_v: int, low_v: int) -> int:
+	_ensure_pop_tables()
 	var h := clampi(maxi(high_v, low_v), 1, 100)
 	var l := clampi(mini(high_v, low_v), 1, 100)
-	var total := 0.0
-	for lv in range(l, h + 1):
-		total += level_pop_weight(lv)
+	var base := _pop_prefix[l - 1]
+	var total := _pop_prefix[h] - base
 	if total <= 0.0:
 		return rng.randi_range(l, h)
-	var pick := rng.randf() * total
-	var acc := 0.0
-	for lv in range(l, h + 1):
-		acc += level_pop_weight(lv)
-		if pick <= acc:
-			return lv
-	return l
+	var target := base + rng.randf() * total
+	var lo := l
+	var hi := h
+	while lo < hi:
+		@warning_ignore("integer_division")
+		var mid := (lo + hi) >> 1
+		if _pop_prefix[mid] < target:
+			lo = mid + 1
+		else:
+			hi = mid
+	return lo
 
 
 static func format_prob(pct: float) -> String:

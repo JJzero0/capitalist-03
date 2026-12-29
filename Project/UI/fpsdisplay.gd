@@ -7,7 +7,8 @@
 extends Label
 
 # Timestamps of frames rendered in the last second
-var times := []
+var times: Array[int] = []
+var _head: int = 0
 
 # Frames per second
 var fps := 0
@@ -24,13 +25,18 @@ func _process(delta: float) -> void:
 	max_frame_ms = max(max_frame_ms, delta * 1000.0)
 
 	var now := Time.get_ticks_msec()
+	var cutoff := now - 1000
 
-	# Remove frames older than 1 second in the `times` array
-	while times.size() > 0 and times[0] <= now - 1000:
-		times.pop_front()
+	# O(1) amortized ring trimming instead of O(N) pop_front() per frame
+	while _head < times.size() and times[_head] <= cutoff:
+		_head += 1
 
 	times.append(now)
-	fps = times.size()
+	if _head >= 128 and _head * 2 >= times.size():
+		times = times.slice(_head)
+		_head = 0
+
+	fps = times.size() - _head
 
 	text = "%d FPS | %.3f sec | max %.1f ms" % [
 		fps,
@@ -38,5 +44,5 @@ func _process(delta: float) -> void:
 		max_frame_ms
 	]
 
-	if times.size() == 1:
+	if fps == 1:
 		max_frame_ms = 0.0

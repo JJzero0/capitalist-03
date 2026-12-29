@@ -1,6 +1,6 @@
 # CAPITALIST 03 - Planetary, Regional & City Simulation Systems
 
-*Last Updated: October 25, 2026*
+*Last Updated: December 29, 2026 (v0.0.7b)*
 
 ## Overview
 This document covers the end-to-end simulation geometry and visualization architecture, from global icosphere ingestion down to 10-meter urban grid cells.
@@ -14,9 +14,14 @@ Project/
 ├── assets/
 │   └── 0.6 atm/                        # Campaign planet assets (*.sc, surface_bump.png)
 ├── src/
+│   ├── core/
+│   │   └── ParallelFor.h                # Zero-DLL C++20 std::thread parallel helpers (Jenova-safe)
 │   ├── globe/
-│   │   ├── PlanetRendererScript.cpp     # C++ icosphere mesh generator & universal texture sampler
-│   │   ├── PlanetRuntime.h / .cpp       # Planetary state, L2 triangle selection & sea level guards
+│   │   ├── GlobeClimate.h               # Generic ~100k-yr nested-wave PlanetClimateProfile & overlays
+│   │   ├── GlobeNavGraph.h              # 12-neighbor CSR nav graph, 3 routes & river skeleton (.gnav)
+│   │   ├── PlanetBakeCache.h            # Shared pre-bake cache (session startup -> instant Globe)
+│   │   ├── PlanetRendererScript.cpp     # Indexed icosphere mesh, O(1) picking & GPU RGBA8 climate overlay
+│   │   ├── PlanetRuntime.h / .cpp       # Planetary state, L2 selection, sea-level & climate seed guards
 │   │   └── SCBodyReader.h               # SpaceEngine .sc catalog parser
 │   ├── Region/
 │   │   ├── RegionTerrain.h              # 1000-subdivision triangle terrain mesh generator
@@ -45,7 +50,7 @@ Planets can be loaded from anywhere inside the project (`res://assets/...`) or d
 1. **Inspector Properties** (on `Session_main.tscn`):
    * `PlanetFolder`: Directory containing a `.sc` catalog and a `*bump*.png` heightmap.
    * `PlanetBodyName`: Object name inside the `.sc` file (e.g. `A2`, `Earth`).
-2. **C++ Defaults** ([`session_main.cpp`](../Project/UI/UI_session_specific/session_main.cpp#L76-L77)):
+2. **C++ Defaults** ([`session_main.cpp`](UI/UI_session_specific/session_main.cpp#L76-L77)):
    * `DefaultPlanetFolder`: `"res://assets/0.6 atm"`
    * `DefaultPlanetName`: `"A2"`
 3. **Runtime GDScript Method**:
@@ -81,7 +86,7 @@ To support external directories without Godot `ResourceLoader` errors:
 
 ## 4. Camera & Navigation Controls
 
-* **Planet Globe 3D View** ([`OrbitCamera.gd`](../Project/UI/Components/Maps_scenes/Globe_scenes/OrbitCamera.gd)):
+* **Planet Globe 3D View** ([`OrbitCamera.gd`](UI/Components/Maps_scenes/Globe_scenes/OrbitCamera.gd)):
   * **Dynamic Radius-Dependent Zoom**:
     * Maximum zoom in (`min_distance`): Scaled dynamically to $R + \max(15.0, R \times 0.005)$ km so the camera hovers right above the surface for any celestial body size.
     * Maximum zoom out (`max_distance`): Scaled to $\max(100000.0, R \times 12.0)$ km with matching far clip plane.
@@ -92,7 +97,7 @@ To support external directories without Godot `ResourceLoader` errors:
     * Instant physical button assertion: In `InputEventMouseMotion`, if left mouse button is not physically held or if window is not topmost, `dragging` is immediately forced to `false`.
     * HUD panel bounds check: Clicks over TopPanel or BottomPanel are ignored by orbit logic.
     * Dialog drag suppression: `_stop_camera_drag()` and deferred stops are invoked when confirming or cancelling activation and commit dialogs.
-* **Region & City Views** ([`RegionTerrainPreview.gd`](../Project/src/Region/RegionTerrainPreview.gd) & [`CityTerrainView.gd`](../Project/src/City/CityTerrainView.gd)):
+* **Region & City Views** ([`RegionTerrainPreview.gd`](src/Region/RegionTerrainPreview.gd) & [`CityTerrainView.gd`](src/City/CityTerrainView.gd)):
   * **Topmost Window Input Scoping**: Evaluates `get_viewport().get_embedded_subwindows()` and root viewport in z-order so WASD and arrow key panning only affect the currently active topmost window and consume input via `set_input_as_handled()`.
   * **WASD & Arrow Keys Navigation**: Smooth, ground-projected horizontal camera panning oriented to the camera's current viewing angle. Holding `Shift` boosts pan speed by $2.5\times$.
   * **Mouse Panning**: Right-click drag or Middle-click drag also smoothly pans the pivot.
@@ -114,4 +119,18 @@ To support external directories without Godot `ResourceLoader` errors:
   * **100m Major Grid**: Subtle accented line (`Color(0.40, 0.70, 0.98, 0.38)`) marking $100\text{ m}$ city blocks.
   * **Distance Attenuation**: High-altitude fade smoothly attenuates 10m lines when zooming out while maintaining the faint 100m structure.
   * **Zero-Overdraw Discard**: Discards fragments on cell interiors and applies normal vertex offset to eliminate z-fighting with the underlying terrain.
+
+---
+
+## 6. Generic 100k-Year Climate Cycles, Session Pre-Baking & Save v2 (`v0.0.7b`)
+
+* **Heightmap + `.sc` Only `PlanetClimateProfile`** (`Project/src/globe/GlobeClimate.h`):
+  * Every planet (Earth, `A2`, tidally locked worlds, custom `.sc` imports) derives a deterministic ~100k-year asymmetric glacial sawtooth + ~41k-yr axial tilt modulation + ~21k-yr hemispheric subtropical monsoon/precession wave + 4 millennial ripple harmonics + lagged ice-volume sea-level LUT scaled by `ocean_share` and surface gravity.
+  * Each New Game session supplies a **Climate Noise Seed** (with random dice button in `MainMenu`), deterministically varying the nested ripples & orbital periods per game session.
+* **Planet Editor 100k-Year Workbench** (`PlanetEditor.tscn/.gd` + `ClimateCycleStrip.gd`):
+  * Full Globe parity (Climate overlays, 3-tier Rivers, Season slider, click-to-inspect L2 climate/terrain & route preview) plus an interactive 100k-year sawtooth graph highlighting the green **15k Golden Window** (`-2000..13000 HE`) and live seed preview.
+* **Session-Start Pre-Baking** (`PlanetBakeCache.h` + `session_main.cpp`):
+  * Starting a New Game (`apply_session_config`) or loading a save (`initialize_session`) immediately pre-bakes the L2 icosphere grid, `.gnav` nav/river graph, and seeded `GlobeClimateField` into `shared_planet_bake_cache()`, so opening the Globe window reuses cached data immediately.
+* **Save Format `v2 (Planetary)`** (`Persistence.h`, `SessionConfig.gd`, `load_list_box.gd`):
+  * Writes `save_version: 3`, `game_save_version: 2`, `game_version: "0.0.7b"`, `climate_seed`, and orbital parameters; flags pre-v2 saves in amber (`OLD v1`) in the Load menu while supporting safe backward-compatible loading and auto-upgrade on save.
 

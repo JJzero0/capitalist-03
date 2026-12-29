@@ -51,11 +51,13 @@ var position_popup: Control
 var size_popup: Control
 var base_edge_dialog: ConfirmationDialog
 var pending_base_edge_row: Dictionary = {}
+var _cached_refresh_session: Node = null
 #endregion
 
 
 #region Setup
 func _ready() -> void:
+	set_process(false)
 	moving_panel.gui_input.connect(_on_moving_panel_gui_input)
 	resize_handle.gui_input.connect(_on_resize_handle_gui_input)
 
@@ -143,7 +145,7 @@ func set_category(category: String) -> void:
 	sort_ascending = true
 
 	rows.clear()
-	set_columns(categories[index]["columns"])
+	set_columns(categories[index]["columns"], false)
 	request_backend_data()
 
 
@@ -159,12 +161,13 @@ func request_backend_data() -> void:
 	if current_category.is_empty():
 		return
 
-	var session := UIHelpers.find_parent_with_method(self, "refresh_table_data")
-	if session == null:
+	if not is_instance_valid(_cached_refresh_session):
+		_cached_refresh_session = UIHelpers.find_parent_with_method(self, "refresh_table_data")
+	if _cached_refresh_session == null:
 		push_error("Table cannot find refresh_table_data on the session.")
 		return
 
-	session.call("refresh_table_data", self)
+	_cached_refresh_session.call("refresh_table_data", self)
 
 
 func _on_update_pressed() -> void:
@@ -173,7 +176,7 @@ func _on_update_pressed() -> void:
 
 
 #region Public Display API
-func set_columns(new_columns: Array) -> void:
+func set_columns(new_columns: Array, should_refresh: bool = true) -> void:
 	columns.clear()
 
 	for column in new_columns:
@@ -197,14 +200,15 @@ func set_columns(new_columns: Array) -> void:
 
 	if is_node_ready():
 		_configure_table()
-		refresh()
+		if should_refresh:
+			refresh()
 
 
 func set_rows(new_rows: Array) -> void:
 	var copied_rows: Array = []
 	for row in new_rows:
 		if row is Dictionary:
-			copied_rows.append(row.duplicate(true))
+			copied_rows.append(row.duplicate())
 
 	rows = copied_rows
 	refresh()
@@ -563,6 +567,8 @@ func _process(_delta: float) -> void:
 	if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 		dragging = false
 		resizing = false
+		set_process(false)
+		return
 
 	if dragging:
 		global_position = get_global_mouse_position() - drag_offset
@@ -575,6 +581,7 @@ func _process(_delta: float) -> void:
 func _close_window() -> void:
 	dragging = false
 	resizing = false
+	set_process(false)
 
 	if is_instance_valid(position_popup):
 		position_popup.hide()
@@ -589,12 +596,14 @@ func _on_moving_panel_gui_input(event: InputEvent) -> void:
 		if event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
 			dragging = false
 			resizing = false
+			set_process(false)
 			_open_position_popup()
 			moving_panel.accept_event()
 		elif event.button_index == MOUSE_BUTTON_LEFT:
 			dragging = event.pressed
 			resizing = false
 			drag_offset = get_global_mouse_position() - global_position
+			set_process(dragging)
 			moving_panel.accept_event()
 
 
@@ -603,6 +612,7 @@ func _on_resize_handle_gui_input(event: InputEvent) -> void:
 		if event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
 			dragging = false
 			resizing = false
+			set_process(false)
 			_open_size_popup()
 			resize_handle.accept_event()
 		elif event.button_index == MOUSE_BUTTON_LEFT:
@@ -610,6 +620,7 @@ func _on_resize_handle_gui_input(event: InputEvent) -> void:
 			dragging = false
 			resize_start_size = size
 			resize_start_mouse_pos = get_global_mouse_position()
+			set_process(resizing)
 			resize_handle.accept_event()
 #endregion
 
